@@ -1,26 +1,255 @@
 {% extends 'auctions/base.html' %}
 {% load static %}
 
-{% block title %}
-    Список аукционов
-{% endblock %}
+{% block title %}Аукционы | BonArt{% endblock %}
+{% block description %}Текущие, будущие и завершённые аукционы BonArt.{% endblock %}
 
 {% block content %}
-<div class="row">
-    {% for auction in auctions %}
-        <div class="col-md-6 mb-4">
-            <div class="card">
-                <div class="card-body">
-                    <h5 class="card-title">{{ auction.title }}</h5>
-                    <p class="card-text">{{ auction.description|truncatechars:150 }}</p>
-                    <p><strong>Начало:</strong> {{ auction.start_time }}</p>
-                    <p><strong>Окончание:</strong> {{ auction.end_time }}</p>
-                    <a href="{% url 'lots_by_auction' auction.id %}" class="btn btn-primary">Просмотреть лоты</a>
+<div id="auction-list-root"></div>
+<style>
+  .auction-tabs .nav-link{font-weight:600}
+  .auction-card{transition:transform .15s ease, box-shadow .15s ease; border:0; overflow:hidden}
+  .auction-card:hover{transform:translateY(-2px); box-shadow:0 10px 28px rgba(0,0,0,.09)}
+
+  /* hero-область с большим изображением */
+  .auction-hero{position:relative; height:300px; background:#f3f4f6}
+  .auction-hero img{width:100%; height:100%; object-fit:cover; display:block}
+
+  /* бейдж количества лотов */
+  .lot-count-badge{
+    position:absolute; top:12px; right:12px;
+    background:rgba(50,43,37,.9); color:#fff;
+    padding:10px 14px; border-radius:8px; text-align:right; min-width:96px;
+  }
+  .lot-count-badge .num{display:block; font-size:1.25rem; line-height:1; font-weight:800}
+  .lot-count-badge .label{display:block; font-size:.8rem; opacity:.9; letter-spacing:.02em}
+
+  /* нижняя плашка со статусом/таймером */
+  .hero-bottom{
+    position:absolute; left:0; right:0; bottom:0; color:#fff;
+    padding:10px 12px;
+    background:linear-gradient(to top, rgba(0,0,0,.55), rgba(0,0,0,0));
+    display:flex; align-items:center; gap:.5rem
+  }
+  .status-chip{font-size:.8rem; font-weight:700; border-radius:999px; padding:.25rem .6rem}
+  .status-live{background:#198754}
+  .status-up{background:#ffc107; color:#111}
+  .status-end{background:#6c757d}
+  .countdown{font-size:.9rem; opacity:.9}
+
+  .auction-card .card-body{padding:14px}
+  .auction-card .card-footer{background:#fff; border-top:1px solid #eee}
+</style>
+
+<h1 class="mb-4 text-center">Аукционы</h1>
+
+{% with has_live=live_auctions|length has_up=upcoming_auctions|length has_end=ended_auctions|length %}
+<ul class="nav nav-pills justify-content-center gap-2 auction-tabs mb-4" id="auctionTabs" role="tablist">
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {% if has_live %}active{% elif not has_up and not has_end %}active{% endif %}"
+            id="tab-live-btn" data-bs-toggle="tab" data-bs-target="#tab-live" type="button" role="tab">
+      Идут <span class="badge bg-success ms-1">{{ has_live }}</span>
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {% if not has_live and has_up %}active{% endif %}"
+            id="tab-upcoming-btn" data-bs-toggle="tab" data-bs-target="#tab-upcoming" type="button" role="tab">
+      Будущие <span class="badge bg-warning text-dark ms-1">{{ has_up }}</span>
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {% if not has_live and not has_up %}active{% endif %}"
+            id="tab-ended-btn" data-bs-toggle="tab" data-bs-target="#tab-ended" type="button" role="tab">
+      Архив <span class="badge bg-secondary ms-1">{{ has_end }}</span>
+    </button>
+  </li>
+</ul>
+
+<div class="tab-content">
+
+  {# ==== ИДУТ ==== #}
+  <div class="tab-pane fade {% if has_live %}show active{% elif not has_up and not has_end %}show active{% endif %}"
+       id="tab-live" role="tabpanel" aria-labelledby="tab-live-btn">
+    {% if live_auctions %}
+      <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+        {% for a in live_auctions %}
+          {% with lot_total=a.lots_count|default:a.lots.count %}
+          <div class="col">
+            <div class="card h-100 auction-card"
+                 data-kind="live"
+                 data-start="{{ a.start_time|date:'U' }}"
+                 data-end="{{ a.end_time|date:'U' }}">
+              <div class="auction-hero">
+                {% if a.image %}
+                  <img src="{{ a.image.url }}" alt="{{ a.title }}">
+                {% else %}
+                  <img src="{% static 'img/placeholder.jpg' %}" alt="Нет изображения">
+                {% endif %}
+                <div class="lot-count-badge">
+                  <span class="num">{{ lot_total }}</span>
+                  <span class="label">лотов</span>
                 </div>
+                <div class="hero-bottom">
+                  <span class="status-chip status-live">Идёт сейчас</span>
+                  <span class="countdown" data-role="cd">до окончания: —</span>
+                </div>
+              </div>
+
+              <div class="card-body d-flex flex-column">
+                <h5 class="card-title mb-1">{{ a.title }}</h5>
+                <p class="text-muted small mb-2">{{ a.description|truncatechars:120 }}</p>
+                <div class="mt-auto d-flex gap-2">
+                  <a href="{% url 'lots_by_auction' a.id %}" class="btn btn-outline-primary btn-sm">Лоты</a>
+                  <a href="{% url 'live_auction' a.id %}" class="btn btn-success btn-sm">Live-аукцион</a>
+                </div>
+              </div>
+              <div class="card-footer small text-muted">
+                {{ a.start_time|date:"d.m.Y H:i" }} — {{ a.end_time|date:"d.m.Y H:i" }}
+              </div>
             </div>
-        </div>
-    {% empty %}
-        <p>Пока нет активных аукционов.</p>
-    {% endfor %}
+          </div>
+          {% endwith %}
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-center text-muted my-5">Сейчас нет идущих аукционов.</p>
+    {% endif %}
+  </div>
+
+  {# ==== БУДУЩИЕ ==== #}
+  <div class="tab-pane fade {% if not has_live and has_up %}show active{% endif %}"
+       id="tab-upcoming" role="tabpanel" aria-labelledby="tab-upcoming-btn">
+    {% if upcoming_auctions %}
+      <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+        {% for a in upcoming_auctions %}
+          {% with lot_total=a.lots_count|default:a.lots.count %}
+          <div class="col">
+            <div class="card h-100 auction-card"
+                 data-kind="upcoming"
+                 data-start="{{ a.start_time|date:'U' }}"
+                 data-end="{{ a.end_time|date:'U' }}">
+              <div class="auction-hero">
+                {% if a.image %}
+                  <img src="{{ a.image.url }}" alt="{{ a.title }}">
+                {% else %}
+                  <img src="{% static 'img/placeholder.jpg' %}" alt="Нет изображения">
+                {% endif %}
+                <div class="lot-count-badge">
+                  <span class="num">{{ lot_total }}</span>
+                  <span class="label">лотов</span>
+                </div>
+                <div class="hero-bottom">
+                  <span class="status-chip status-up">Не начался</span>
+                  <span class="countdown" data-role="cd">до начала: —</span>
+                </div>
+              </div>
+
+              <div class="card-body d-flex flex-column">
+                <h5 class="card-title mb-1">{{ a.title }}</h5>
+                <p class="text-muted small mb-2">{{ a.description|truncatechars:120 }}</p>
+                <div class="mt-auto d-flex gap-2">
+                  <a href="{% url 'lots_by_auction' a.id %}" class="btn btn-outline-primary btn-sm">Лоты</a>
+                  <a href="{% url 'live_auction' a.id %}" class="btn btn-outline-success btn-sm">Live-аукцион</a>
+                </div>
+              </div>
+              <div class="card-footer small text-muted">
+                Старт: {{ a.start_time|date:"d.m.Y H:i" }}
+              </div>
+            </div>
+          </div>
+          {% endwith %}
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-center text-muted my-5">Пока нет будущих аукционов.</p>
+    {% endif %}
+  </div>
+
+  {# ==== АРХИВ ==== #}
+  <div class="tab-pane fade {% if not has_live and not has_up %}show active{% endif %}"
+       id="tab-ended" role="tabpanel" aria-labelledby="tab-ended-btn">
+    {% if ended_auctions %}
+      <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+        {% for a in ended_auctions %}
+          {% with lot_total=a.lots_count|default:a.lots.count %}
+          <div class="col">
+            <div class="card h-100 auction-card" data-kind="ended">
+              <div class="auction-hero">
+                {% if a.image %}
+                  <img src="{{ a.image.url }}" alt="{{ a.title }}">
+                {% else %}
+                  <img src="{% static 'img/placeholder.jpg' %}" alt="Нет изображения">
+                {% endif %}
+                <div class="lot-count-badge">
+                  <span class="num">{{ lot_total }}</span>
+                  <span class="label">лотов</span>
+                </div>
+                <div class="hero-bottom">
+                  <span class="status-chip status-end">Завершён</span>
+                </div>
+              </div>
+
+              <div class="card-body d-flex flex-column">
+                <h5 class="card-title mb-1">{{ a.title }}</h5>
+                <p class="text-muted small mb-2">{{ a.description|truncatechars:120 }}</p>
+                <div class="mt-auto">
+                  <a href="{% url 'lots_by_auction' a.id %}" class="btn btn-outline-primary btn-sm">Посмотреть лоты</a>
+                </div>
+              </div>
+              <div class="card-footer small text-muted">
+                {{ a.start_time|date:"d.m.Y H:i" }} — {{ a.end_time|date:"d.m.Y H:i" }}
+              </div>
+            </div>
+          </div>
+          {% endwith %}
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-center text-muted my-5">Архив пуст.</p>
+    {% endif %}
+  </div>
+
 </div>
+{% endwith %}
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  function pad2(n){return String(n).padStart(2,'0')}
+  function fmt(ms){
+    if(ms<0) ms=0
+    const d=Math.floor(ms/86400000),
+          h=Math.floor((ms%86400000)/3600000),
+          m=Math.floor((ms%3600000)/60000),
+          s=Math.floor((ms%60000)/1000)
+    const parts=[]
+    if(d) parts.push(`${d}д`)
+    if(d||h) parts.push(`${h}ч`)
+    parts.push(`${pad2(m)}м`)
+    parts.push(`${pad2(s)}с`)
+    return parts.join(' ')
+  }
+
+  function tick(){
+    const now=Date.now()
+    document.querySelectorAll('.auction-card').forEach(card=>{
+      const kind=card.dataset.kind
+      const start=Number(card.dataset.start||0)*1000
+      const end=Number(card.dataset.end||0)*1000
+      const cd=card.querySelector('[data-role="cd"]')
+      if(!cd) return
+      if(kind==='live'){ cd.textContent='до окончания: '+fmt(end-now) }
+      if(kind==='upcoming'){ cd.textContent='до начала: '+fmt(start-now) }
+    })
+  }
+  tick(); setInterval(tick,1000)
+})
+</script>
+<script>
+  document.addEventListener('DOMContentLoaded', function(){
+    var el = document.getElementById('auction-list-root');
+    if (el && window.mountAuctionList) {
+      window.mountAuctionList(el);
+    }
+  });
+</script>
 {% endblock %}

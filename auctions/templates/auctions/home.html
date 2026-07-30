@@ -1,54 +1,167 @@
-<!-- templates/auctions/home.html -->
 {% extends 'auctions/base.html' %}
 {% load static %}
 
 {% block title %}
-    BonArt Auction - Главная
+  BonArt Auction - Главная
 {% endblock %}
 
 {% block content %}
-<div class="jumbotron text-center py-5">
-    <img src="{% static 'images/bonart_logo_gold.png' %}" alt="BonArt Auction" height="100">
+  <div class="jumbotron text-center py-5">
+    <img src="{% static 'images/bonart_logo_gold2.png' %}" width="400" height="400" loading="lazy" alt="BonArt Auction" class="logo-img">
     <h1 class="display-4 mt-3">Добро пожаловать в BonArt Auction!</h1>
-    <p class="lead">Участвуйте в уникальных аукционах и приобретайте произведения искусства.</p>
+    <p>Участвуйте в уникальных аукционах и приобретайте произведения искусства.</p>
     <hr class="my-4">
-    <a href="{% url 'register' %}" class="btn btn-outline-primary btn-lg">Зарегистрироваться</a>
+    {% comment %} <a href="{% url 'lot_list' %}" class="btn btn-outline-primary btn-lg">Посмотреть лоты</a> {% endcomment %}
     <a href="{% url 'auction_list' %}" class="btn btn-outline-secondary btn-lg">Просмотреть аукционы</a>
-</div>
+    
+  </div>
 
-<h2 class="mt-5 text-gold">Активные аукционы</h2>
-<div class="row">
-    {% for auction in active_auctions %}
-        <div class="col-md-4 mb-4">
-            <div class="card">
-                <div class="card-body">
-                    <h5 class="card-title">{{ auction.title }}</h5>
-                    <p class="card-text">{{ auction.description|truncatechars:100 }}</p>
-                    <p><strong>Окончание:</strong> {{ auction.end_time }}</p>
-                    <a href="{% url 'lots_by_auction' auction.id %}" class="btn btn-primary">Перейти к лотам</a>
-                </div>
-            </div>
-        </div>
-    {% empty %}
-        <p>Нет активных аукционов в данный момент.</p>
-    {% endfor %}
-</div>
+  <!-- О нас -->
+  <section id="about-us" class="py-5 text-center bg-light">
+    <div class="container">
+      <h2 class="mb-4 fw-bold">✥ О нас ✥</h2>
+      <p>
+        BonArt Auction — это уникальная платформа, соединяющая любителей искусства и коллекционеров.
+        Мы сохраняем культурное наследие и делаем искусство доступным. Присоединяйтесь к нам!
+      </p>
+      <div class="row g-3">
+        {% for image in gallery_images %}
+          <div class="col-6 col-md-4 col-lg-3">
+            <img src="{% static image %}" class="img-fluid rounded shadow-sm gallery-img" loading="lazy"
+                 data-bs-toggle="modal" data-bs-target="#imageModal" data-src="{% static image %}" alt="Artwork">
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
 
-<h2 class="mt-5 text-muted">Завершённые аукционы</h2>
-<div class="row">
-    {% for auction in completed_auctions %}
-        <div class="col-md-4 mb-4">
-            <div class="card">
-                <div class="card-body">
-                    <h5 class="card-title">{{ auction.title }}</h5>
-                    <p class="card-text">{{ auction.description|truncatechars:100 }}</p>
-                    <p><strong>Статус:</strong> Завершено</p>
-                    <a href="{% url 'lots_by_auction' auction.id %}" class="btn btn-secondary">Посмотреть лоты</a>
-                </div>
-            </div>
+  <!-- Modal -->
+  <div class="modal fade" id="imageModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content bg-transparent border-0">
+        <div class="modal-body p-0 text-center">
+          <img src="" id="modalImage" class="img-fluid rounded" alt="Preview">
         </div>
-    {% empty %}
-        <p>Нет завершённых аукционов.</p>
-    {% endfor %}
-</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Расписание торгов -->
+  <section class="container my-5">
+    <h2 class="text-gold mb-4 text-center">✥ Расписание торгов ✥</h2>
+    <div class="row g-4">
+
+      <!-- Календарь -->
+      <div class="col-lg-5">
+        <div class="calendar-wrapper" style="overflow-x:auto;">
+          <div id="calendar"></div>
+        </div>
+      </div>
+
+      <!-- Список аукционов -->
+      <div class="col-lg-8">
+        {% for auction in all_auctions %}
+          <div class="card auction-card mb-4">
+            <div class="row g-0">
+              <div class="col-md-5">
+                <img src="{{ auction.image.url }}" class="img-fluid" style="object-fit:cover;" alt="{{ auction.title }}">
+              </div>
+              <div class="col-md-7">
+                <div class="card-body d-flex flex-column justify-content-between h-100">
+
+                  <!-- Заголовок и даты -->
+                  <div>
+                    <div class="d-flex justify-content-between small text-muted mb-2">
+                      <span>{{ auction.start_time|date:"d M H:i" }}</span>
+                      {% if now < auction.start_time %}
+                        <span class="text-warning">● <span id="countdown-{{ auction.id }}-inline" data-start="{{ auction.start_time|date:'U' }}"></span></span>
+                      {% elif now >= auction.start_time and now < auction.end_time %}
+                        <span class="text-success">● Активен</span>
+                      {% else %}
+                        <span class="text-danger">● Завершён</span>
+                      {% endif %}
+                    </div>
+                    <h5 class="card-title">{{ auction.title }}</h5>
+                    <p class="card-text small">{{ auction.description }}</p>
+                    {% comment %} <p class="small mb-2"><strong>Окончание:</strong> {{ auction.end_time|date:"d F Y, H:i" }}</p> {% endcomment %}
+                  </div>
+
+                  <!-- Действия -->
+                  <div class="d-flex gap-2 flex-wrap">
+                    {% if now < auction.start_time %}
+                      <div class="alert alert-warning mb-0 flex-grow-1">
+                        Аукцион начнётся через <span id="countdown-{{ auction.id }}" data-start="{{ auction.start_time|date:"U" }}"></span>
+                      </div>
+                      <a href="{% url 'lots_by_auction' auction.id %}" class="btn btn-primary btn-sm">Сделать заочную ставку</a>
+                    {% elif now >= auction.start_time and now < auction.end_time %}
+                      <a href="{% url 'live_auction' auction.id %}" class="btn btn-warning btn-sm">Перейти в live-аукцион</a>
+                    {% else %}
+                      <span class="text-muted">Live завершён</span>
+                    {% endif %}
+                    <a href="{{ auction.google_calendar_url }}" class="btn btn-success btn-sm" target="_blank">📆 В календарь</a>
+                  </div>
+
+                </div>
+              </div>
+            </div>
+          </div>
+        {% empty %}
+          <p>Аукционов пока нет.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- Скрипты -->
+  <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.9.0/main.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.9.0/main.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.9.0/locales-all.min.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      document.querySelectorAll('.gallery-img').forEach(img => img.addEventListener('click', () => {
+        document.getElementById('modalImage').src = img.dataset.src;
+      }));
+
+      new FullCalendar.Calendar(document.getElementById('calendar'), {
+        locale: 'ru', initialView: 'dayGridMonth',
+        headerToolbar: { left: 'prev,next today', center: 'title' },
+        events: [
+          {% for auction in all_auctions %}{
+            title: '{{ auction.title|escapejs }}',
+            start: '{{ auction.start_time|date:"Y-MM-dd'T'HH:mm:ss" }}',
+            end:   '{{ auction.end_time|date:"Y-MM-dd'T'HH:mm:ss" }}',
+            url:   '{% url 'lots_by_auction' auction.id %}',
+            color: '{% if auction.is_active %}green{% else %}red{% endif %}'
+          }{% if not forloop.last %},{% endif %}{% endfor %}
+        ],
+        eventClick(info) { info.jsEvent.preventDefault(); window.location.href = info.event.url; },
+        eventDidMount(info) { info.el.classList.add('shadow-sm'); }
+      }).render();
+
+      function initTimer(id, inline=false) {
+        const sel = inline ? `#countdown-${id}-inline` : `#countdown-${id}`;
+        const span = document.querySelector(sel);
+        if (!span) return;
+        const target = Number(span.dataset.start) * 1000;
+        const tick = () => {
+          let diff = Math.max(0, target - Date.now());
+          const d = Math.floor(diff / 86400000);
+          const h = Math.floor(diff % 86400000 / 3600000);
+          const m = Math.floor(diff % 3600000 / 60000);
+          const s = Math.floor(diff % 60000 / 1000);
+          const parts = [];
+          if (d) parts.push(`${d}д`);
+          if (h) parts.push(`${h}ч`);
+          parts.push(`${String(m).padStart(2,'0')}м`);
+          parts.push(`${String(s).padStart(2,'0')}с`);
+          span.textContent = parts.join(' ');
+        };
+        tick(); setInterval(tick, 1000);
+      }
+      {% for auction in all_auctions %}
+        initTimer({{ auction.id }}, true);
+        initTimer({{ auction.id }}, false);
+      {% endfor %}
+    });
+  </script>
 {% endblock %}

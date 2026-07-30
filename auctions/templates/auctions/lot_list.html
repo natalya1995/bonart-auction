@@ -1,32 +1,111 @@
+
 {% extends 'auctions/base.html' %}
 {% load static %}
-{% block title %}
-    Список лотов
-{% endblock %}
 
 {% block content %}
-<div class="row">
-    {% for lot in lots %}
-        <div class="col-md-4 mb-4">
-            <div class="card">
-                {% if lot.lot_images.all %}
-            {% for image in lot.lot_images.all %}
-                <img src="{{ image.image.url }}" class="img-fluid mb-2" alt="{{ lot.title }}">
-            {% endfor %}
-        {% else %}
-            <p>Изображение отсутствует.</p>
-        {% endif %}
-                <div class="card-body">
-                    <h5 class="card-title">{{ lot.title }}</h5>
-                    <p class="card-text">{{ lot.description|truncatechars:100 }}</p>
-                    <p><strong>Текущая цена:</strong> {{ lot.current_price|default:lot.start_price }} KZT</p>
-                    <p><strong>Категория:</strong> {{ lot.category }}</p>
-                    <a href="{% url 'lot_detail' lot.id %}" class="btn btn-primary">Подробнее</a>
-                </div>
+<div class="container">
+  <h2 class="my-4 text-center">Все лоты</h2>
+  <div class="text-center mb-4">
+    <a href="{% url 'lot_list' %}" class="btn {% if not lot_type %}btn-primary{% else %}btn-outline-primary{% endif %}">Все лоты</a>
+    <a href="{% url 'lot_list' %}?lot_type=top" class="btn {% if lot_type == 'top' %}btn-primary{% else %}btn-outline-primary{% endif %}">ТОП-лоты</a>
+  </div>
+
+  <div class="row">
+    {% for lot in page_obj %}
+      <div class="col-md-5 col-lg-6 mb-4">
+        <div class="card h-100 shadow-sm border-0" style="cursor: pointer;"
+             onclick="window.location='{% url 'lot_detail' lot.slug %}'">
+          {% if lot.lot_type == 'top' %}
+            <div class="top-badge">ТОП</div>
+          {% endif %}
+          <div class="row g-2">
+            <div class="col-4">
+              {% if lot.images.all %}
+                <img src="{{ lot.images.first.image.url }}"
+                     class="img-fluid"
+                     alt="{{ lot.title }}">
+              {% else %}
+                <div class="text-center p-4">Нет изображения</div>
+              {% endif %}
             </div>
+            <div class="col-8">
+              <div class="card-body">
+                <h5 class="card-title mb-2">{{ lot.title }}</h5>
+                <p class="card-text small text-muted">{{ lot.description|truncatechars:90 }}</p>
+                <p class="card-text mb-1"><strong>Начальная цена:</strong> {{ lot.start_price }} ₸</p>
+                <p class="card-text"><strong>Текущая цена:</strong> {{ lot.current_price|default:lot.start_price }} ₸</p>
+                <p class="card-text">
+                  <small class="text-muted">
+                    Лот №{{ forloop.counter0|add:page_obj.start_index }}
+                  </small>
+                </p>
+
+               {% if lot.is_sold %}
+  <div class="d-flex align-items-center mt-2">
+    <span class="badge bg-secondary text-light py-1 px-2 fs-7">
+      <i class="bi bi-cart-check-fill me-1"></i>
+      Продано!
+    </span>
+  </div>
+{% elif lot.max_bid %}
+  <div class="d-flex align-items-center mt-2">
+    <span class="badge bg-danger text-light py-1 px-2 fs-7">
+      <i class="bi bi-exclamation-triangle-fill me-1"></i>
+      Лидирующая ставка: {{ lot.max_bid|floatformat:0 }} ₸
+    </span>
+  </div>
+{% endif %}
+                   <br/>
+               <div class="badge bg-primary text-wrap" style="width: 6rem;"><small>Всего ставок: <span id="bid-count">{{ lot.bids.count }}</span></small></div>
+
+              </div>
+            </div>
+          </div>
         </div>
+      </div>
     {% empty %}
-        <p>Лоты пока не добавлены.</p>
+      <p class="text-center">Лоты пока не добавлены.</p>
     {% endfor %}
+  </div>
+
+  <nav aria-label="Навигация по страницам">
+    <ul class="pagination justify-content-center mt-4">
+      {% if page_obj.has_previous %}
+        <li class="page-item">
+          <a class="page-link"
+             href="?{% if lot_type %}lot_type={{ lot_type }}&{% endif %}page=1">
+            Первая
+          </a>
+        </li>
+        <li class="page-item">
+          <a class="page-link"
+             href="?{% if lot_type %}lot_type={{ lot_type }}&{% endif %}page={{ page_obj.previous_page_number }}">
+            ←
+          </a>
+        </li>
+      {% endif %}
+
+      <li class="page-item active">
+        <span class="page-link">
+          {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}
+        </span>
+      </li>
+
+      {% if page_obj.has_next %}
+        <li class="page-item">
+          <a class="page-link"
+             href="?{% if lot_type %}lot_type={{ lot_type }}&{% endif %}page={{ page_obj.next_page_number }}">
+            →
+          </a>
+        </li>
+        <li class="page-item">
+          <a class="page-link"
+             href="?{% if lot_type %}lot_type={{ lot_type }}&{% endif %}page={{ page_obj.paginator.num_pages }}">
+            Последняя
+          </a>
+        </li>
+      {% endif %}
+    </ul>
+  </nav>
 </div>
 {% endblock %}

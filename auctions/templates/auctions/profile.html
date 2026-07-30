@@ -1,220 +1,484 @@
-<!-- templates/auctions/profile.html -->
-
 {% extends 'auctions/base.html' %}
 {% load static %}
 
 {% block title %}Мой Профиль{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-    <h1>Мой Профиль</h1>
+<style>
+  .card { border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.06); }
+  .card-header { background:#f8f9fa; font-weight:600; }
+  .btn { border-radius:8px; }
 
-    <!-- Информация о пользователе -->
-<div class="card mb-4">
-    <div class="card-header"> 
-        <h5>Информация о пользователе</h5>
-    </div>
-    <div class="card-body">
-        <p><strong>Имя:</strong> {{ user_profile.full_name }}</p>
-        <p><strong>Баланс:</strong> {{ user_profile.balance }} KZT</p>
-        <a href="{% url 'add_balance' %}" class="btn btn-primary">Пополнить баланс</a>
-        <a href="{% url 'connect_telegram' %}" class="btn btn-info">Подключить Telegram</a>
-    </div>
-</div>
+  .lot-grid { display:grid; grid-template-columns: repeat( auto-fill, minmax(280px, 1fr) ); gap:16px; }
+  .lot-card { display:flex; gap:12px; padding:12px; border:1px solid #eef0f2; border-radius:12px; background:#fff; transition: box-shadow .2s ease, transform .05s ease; }
+  .lot-card:hover { box-shadow:0 8px 22px rgba(0,0,0,.08); transform: translateY(-1px); }
+  .lot-thumb { width:110px; height:110px; border-radius:10px; object-fit:cover; background:#f3f4f6; flex:0 0 110px; }
+  .lot-body { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; }
+  .lot-title { font-weight:600; margin:0 0 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lot-meta { font-size:.9rem; color:#6c757d; }
+  .lot-price { font-weight:700; }
+  .lot-actions { margin-top:auto; display:flex; gap:8px; flex-wrap:wrap; }
 
-    
+  .badge.rounded-pill { font-weight:600; }
+  .badge-soft { background:#eef4ff; color:#1f4dd8; font-weight:600; }
+  .badge-outbid { background:#fdecea; color:#b42318; font-weight:600; }
+  .badge-live { background:#e8f5e9; color:#1b5e20; font-weight:600; }
+  .badge-top { background:#fff3cd; color:#8a6d3b; font-weight:600; }
 
-    <!-- Мои Активные Ставки -->
-    <div class="card mb-4">
-        <div class="card-header">
-            <h5>Мои Активные Ставки</h5>
-        </div>
+  .auction-heading { margin: .5rem 0 .25rem; font-size: 1.05rem; color:#111827; }
+  .auction-heading small { color:#6b7280; font-weight:400; }
+</style>
+
+<div class="container-lg mt-4">
+  <h1 class="mb-4 text-center">Мой Профиль</h1>
+
+  <div class="mb-4">
+    <a href="{% url 'password_change' %}" class="btn btn-warning">🔑 Сменить пароль</a>
+  </div>
+
+  <div class="row gy-4">
+    <!-- Инфо о пользователе -->
+    <div class="col-md-6">
+      <div class="card h-100">
+        <div class="card-header">✥ Информация о пользователе</div>
         <div class="card-body">
-            {% if active_bids %}
-                <table class="table table-bordered">
-                    <thead>
-                        <tr>
-                            <th>Лот</th>
-                            <th>Ставка</th>
-                            <th>Дата</th>
-                            <th>Статус</th>
-                            <th>Действия</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for bid in active_bids %}
-                        <tr>
-                            <td>{{ bid.lot.title }}</td>
-                            <td>{{ bid.bid_amount }} KZT</td>
-                            <td>{{ bid.bid_time|date:"d.m.Y H:i" }}</td>
-                            <td>Активная</td>
-                            <td>
-                                <!-- Пример действия: Отмена ставки -->
-                                <form action="{% url 'cancel_bid' bid.id %}" method="post" style="display:inline;">
-                                    {% csrf_token %}
-                                    <button type="submit" class="btn btn-danger btn-sm">Отменить</button>
-                                </form>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            {% else %}
-                <p>У вас нет активных ставок.</p>
-            {% endif %}
+          <p><strong>Email:</strong> {{ user.email }}</p>
+          <p><strong>Телефон:</strong> {{ user.phone_number|default:"Не указан" }}</p>
         </div>
+      </div>
     </div>
 
-   <!-- Мои Победившие Ставки -->
-<div class="card mb-4">
-    <div class="card-header">
-        <h5>Мои Победившие Ставки</h5>
+    <!-- Депозит -->
+    <div class="col-md-6">
+      <div class="card h-100">
+        <div class="card-header">✥ Ваш депозит</div>
+        <div class="card-body">
+          {% if deposits %}
+            {% with deposit=deposits.0 %}
+              {% if deposit.status == 'completed' or deposit.status == 'manual' %}
+                <p class="text-success">✅ Депозит внесён — {{ deposit.amount }} KZT.</p>
+                <p>Вы можете участвовать в аукционах.</p>
+
+              {% elif deposit.status == 'used' %}
+                <p class="text-muted">💰 Депозит использован полностью.</p>
+                <p class="mb-2">Чтобы участвовать в новых аукционах, внесите депозит заново.</p>
+                <button id="payWithEpay" class="btn btn-primary">Внести новый депозит</button>
+
+              {% elif deposit.status == 'refunded' %}
+                <p class="text-info">💸 Депозит возвращён (или в процессе возврата).</p>
+                <p class="mb-2">Для участия в торгах внесите новый депозит.</p>
+                <button id="payWithEpay" class="btn btn-primary">Внести депозит</button>
+
+              {% elif deposit.status == 'pending' %}
+                <p class="text-warning">⚠️ Депозит ещё не оплачен.</p>
+                <button id="payWithEpay" class="btn btn-primary">Оплатить депозит</button>
+              {% endif %}
+
+              {% if refundable_amount %}
+                <p class="text-info">✥ Остаток депозита к возврату: <strong>{{ refundable_amount }} KZT</strong></p>
+                <a href="https://wa.me/77761376007?text=Здравствуйте!%20Хочу%20вернуть%20остаток%20депозита%20{{ refundable_amount }}%20KZT%20на%20BonArt."
+                   target="_blank" class="btn btn-outline-success mt-2">
+                  📞 Запросить возврат в WhatsApp
+                </a>
+              {% endif %}
+            {% endwith %}
+          {% else %}
+            <p class="text-danger">❌ Депозит не внесён.</p>
+            <button id="payWithEpay" class="btn btn-primary">Оплатить депозит</button>
+          {% endif %}
+        </div>
+      </div>
     </div>
-    <div class="card-body">
-        {% if winning_bids %}
-        <table class="table table-bordered">
-            <thead>
-                <tr>
-                    <th>Лот</th>
-                    <th>Ставка</th>
-                    <th>Дата</th>
-                    <th>Статус</th>
-                    <th>Действия</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for bid in winning_bids %}
-                <tr>
-                    <td>{{ bid.lot.title }}</td>
-                    <td>{{ bid.bid_amount }} KZT</td>
-                    <td>{{ bid.bid_time|date:"d.m.Y H:i" }}</td>
-                    <td>Победившая</td>
-                    <td>
-                        {% if not bid.lot.is_sold %}
-                            <a href="{% url 'lot_payment' bid.lot.id %}" class="btn btn-success btn-sm">
-                                Оформить покупку
-                            </a>
-                        {% else %}
-                            <span class="text-success">Покупка оформлена</span>
-                        {% endif %}
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% else %}
-        <p>У вас нет победивших ставок.</p>
+
+    <!-- Telegram -->
+    <div class="col-md-12">
+      <div class="card">
+        <div class="card-header">✥ Telegram-уведомления</div>
+        <div class="card-body">
+          {% if user.userprofile.telegram_chat_id %}
+            <p><strong>Статус:</strong> Подключено ✅</p>
+            <p>Вы получаете уведомления о ставках и победах.</p>
+          {% else %}
+            <p>Подключите Telegram для получения уведомлений.</p>
+            <ol class="mb-3">
+              <li>Перейдите в <a href="https://t.me/BonArtKzBot" target="_blank">Telegram-бот</a>.</li>
+              <li>Нажмите «Запустить».</li>
+              <li>Скопируйте Telegram ID и введите его ниже.</li>
+            </ol>
+            <a href="{% url 'connect_telegram' %}" class="btn btn-info">Подключить Telegram</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Активные ставки -->
+    <div class="card">
+      <div class="card-header d-flex align-items-center justify-content-between">
+        <span>✥ Мои ставки</span>
+        {% if active_bids %}
+          <div class="d-flex align-items-center gap-2">
+            <label for="auctionFilter" class="mb-0 small text-muted">Фильтр по аукциону:</label>
+            <select id="auctionFilter" class="form-select form-select-sm" style="min-width:260px">
+              <option value="">Все аукционы</option>
+              {% for a in bids_auctions %}
+                <option value="{{ a.id }}">{{ a.title }}</option>
+              {% endfor %}
+            </select>
+          </div>
         {% endif %}
-    </div>
-</div>
-    <!-- Мои Отклонённые Ставки -->
-    <div class="card mb-4">
-        <div class="card-header">
-            <h5>Мои Отклонённые Ставки</h5>
-        </div>
-        <div class="card-body">
-            {% if losing_bids %}
-                <table class="table table-bordered">
-                    <thead>
-                        <tr>
-                            <th>Лот</th>
-                            <th>Ставка</th>
-                            <th>Дата</th>
-                            <th>Статус</th>
-                            <th>Действия</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for bid in losing_bids %}
-                        <tr>
-                            <td>{{ bid.lot.title }}</td>
-                            <td>{{ bid.bid_amount }} KZT</td>
-                            <td>{{ bid.bid_time|date:"d.m.Y H:i" }}</td>
-                            <td>Отклонена</td>
-                            <td>
-                                <!-- Пример действия: Повторить ставку -->
-                                <a href="{% url 'place_bid' bid.lot.id %}" class="btn btn-primary btn-sm">Повторить ставку</a>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            {% else %}
-                <p>У вас нет отклонённых ставок.</p>
-            {% endif %}
-        </div>
+      </div>
+
+      <div class="card-body">
+        {% if deposits and deposits.0.status == 'completed' %}
+          {% if active_bids %}
+            <div class="lot-grid" id="activeBidsGrid">
+              {% for bid in active_bids %}
+                <div class="lot-card" data-auction="{{ bid.lot.auction_id }}">
+                  <div class="lot-body">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                      <h6 class="lot-title mb-0">
+                        <a href="{% url 'lot_detail' bid.lot.slug %}" class="text-decoration-none text-dark">
+                          {{ bid.lot.title }}
+                        </a>
+                      </h6>
+                      {% if bid.lot.lot_type == 'top' %}
+                        <span class="badge badge-top">ТОП</span>
+                      {% endif %}
+                    </div>
+
+                    <div class="lot-meta mb-2">
+                      <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                        <span class="badge rounded-pill
+                          {% if bid.status == 'winner' %} bg-success
+                          {% elif bid.status == 'outbid' %} bg-danger
+                          {% elif bid.bid_type == 'live' and bid.status == 'active' %} bg-success
+                          {% elif bid.bid_type == 'absentee' and bid.status == 'active' %} bg-primary
+                          {% else %} bg-secondary
+                          {% endif %}">
+                          {% if bid.status == 'winner' %}
+                            Победа
+                          {% elif bid.status == 'outbid' %}
+                            Перебита
+                          {% elif bid.bid_type == 'live' and bid.status == 'active' %}
+                            Лидируете (live)
+                          {% elif bid.bid_type == 'absentee' and bid.status == 'active' %}
+                            Заочная активна
+                          {% else %}
+                            Статус: {{ bid.status }}
+                          {% endif %}
+                        </span>
+
+                        {% if bid.bid_type == 'absentee' and bid.max_amount %}
+                          <span class="badge rounded-pill bg-warning text-dark">
+                            Ваш максимум: {{ bid.max_amount|floatformat:0 }} ₸
+                          </span>
+                        {% endif %}
+
+                        <span class="badge rounded-pill bg-light text-dark border">
+                          Лидирующая сейчас: {{ bid.lot.current_price|default:bid.lot.start_price|floatformat:0 }} ₸
+                        </span>
+                      </div>
+
+                      <div class="small text-muted">
+                        Ваша последняя ставка: <strong>{{ bid.bid_amount|floatformat:0 }} ₸</strong>
+                        • С комиссией: <strong>{{ bid.amount_with_commission|floatformat:0 }} ₸</strong>
+                      </div>
+                      <div class="text-muted">Дата: {{ bid.bid_time|date:"d.m.Y H:i" }}</div>
+                    </div>
+
+                    <div class="lot-actions">
+                      <a href="{% url 'lot_detail' bid.lot.slug %}" class="btn btn-outline-primary btn-sm">Перейти к лоту</a>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p>У вас нет активных ставок.</p>
+          {% endif %}
+        {% else %}
+          <p class="text-danger">💳 Для ставок нужно внести депозит.</p>
+        {% endif %}
+      </div>
     </div>
 
-    <!-- Внесённые Депозиты -->
-    <div class="card mb-4">
-        <div class="card-header">
-            <h5>Внесённые Депозиты</h5>
-        </div>
+    <!-- Избранное -->
+    <div class="col-md-12">
+      <div class="card">
+        <div class="card-header">✥ Мои избранные лоты</div>
         <div class="card-body">
-            {% if deposits %}
-                <table class="table table-bordered">
-                    <thead>
-                        <tr>
-                            <th>Лот</th>
-                            <th>Сумма депозита</th>
-                            <th>Статус</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for deposit in deposits %}
-                        <tr>
-                            <td>{{ deposit.lot.title }}</td>
-                            <td>{{ deposit.amount }} KZT</td>
-                            <td>
-                                {% if deposit.is_refunded %}
-                                    <span class="text-success">Возвращён</span>
-                                {% else %}
-                                    {% if deposit.status == 'completed' %}
-                                        <span class="text-primary">Завершён</span>
-                                    {% else %}
-                                        <span class="text-warning">В ожидании</span>
-                                    {% endif %}
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            {% else %}
-                <p>У вас нет внесённых депозитов.</p>
-            {% endif %}
+          {% if bookmarked_lots %}
+            <div class="lot-grid">
+              {% for lot in bookmarked_lots %}
+                <div class="lot-card">
+                  {% with img=lot.images.first %}
+                    {% if img %}
+                      <img class="lot-thumb" src="{{ img.image.url }}" alt="{{ lot.title }}">
+                    {% else %}
+                      <img class="lot-thumb" src="{% static 'img/placeholder.jpg' %}" alt="Нет изображения">
+                    {% endif %}
+                  {% endwith %}
+
+                  <div class="lot-body">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                      <h6 class="lot-title mb-0">
+                        <a href="{% url 'lot_detail' lot.slug %}" class="text-decoration-none text-dark">
+                          {{ lot.title }}
+                        </a>
+                      </h6>
+                      {% if lot.lot_type == 'top' %}
+                        <span class="badge badge-top">ТОП</span>
+                      {% endif %}
+                    </div>
+
+                    <div class="lot-meta mb-2">
+                      Текущая цена:
+                      <span class="lot-price">{{ lot.current_price|default:lot.start_price|floatformat:0 }} ₸</span>
+                    </div>
+
+                    <div class="lot-actions">
+                      <a href="{% url 'lot_detail' lot.slug %}" class="btn btn-outline-secondary btn-sm">Открыть</a>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p>У вас нет избранных лотов.</p>
+          {% endif %}
         </div>
+      </div>
     </div>
 
-    <!-- История Покупок -->
-    <div class="card mb-4">
-        <div class="card-header">
-            <h5>История Покупок</h5>
-        </div>
+    <!-- Победы -->
+    <div class="col-md-12">
+      <div class="card">
+        <div class="card-header">✥ Мои победы</div>
         <div class="card-body">
-            {% if purchase_history %}
-                <table class="table table-bordered">
-                    <thead>
-                        <tr>
-                            <th>Лот</th>
-                            <th>Сумма</th>
-                            <th>Дата покупки</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for lot in purchase_history %}
-                        <tr>
-                            <td>{{ lot.title }}</td>
-                            <td>{{ lot.current_price }} KZT</td>
-                            <td>{{ lot.payment_date|date:"d.m.Y H:i" }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            {% else %}
-                <p>У вас нет истории покупок.</p>
-            {% endif %}
+          {% if winning_bids %}
+            <div class="lot-grid">
+              {% for bid in winning_bids %}
+                <div class="lot-card">
+                  {% with img=bid.lot.images.first %}
+                    {% if img %}
+                      <img class="lot-thumb" src="{{ img.image.url }}" alt="{{ bid.lot.title }}">
+                    {% else %}
+                      <img class="lot-thumb" src="{% static 'img/placeholder.jpg' %}" alt="Нет изображения">
+                    {% endif %}
+                  {% endwith %}
+
+                  <div class="lot-body">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                      <h6 class="lot-title mb-0">{{ bid.lot.title }}</h6>
+                      {% if bid.lot.lot_type == 'top' %}
+                        <span class="badge badge-top">ТОП</span>
+                      {% endif %}
+                      <span class="badge badge-live">Победа</span>
+                    </div>
+
+                    <div class="lot-meta mb-2">
+                      <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                        <span class="badge rounded-pill bg-success">Победа</span>
+
+                        {% if bid.bid_type == 'absentee' and bid.max_amount %}
+                          <span class="badge rounded-pill bg-warning text-dark">
+                            Ваш максимум: {{ bid.max_amount|floatformat:0 }} ₸
+                          </span>
+                        {% endif %}
+
+                        <span class="badge rounded-pill bg-light text-dark border">
+                          Итоговая цена: {{ bid.lot.current_price|default:bid.bid_amount|floatformat:0 }} ₸
+                        </span>
+                      </div>
+
+                      <div class="small text-muted">
+                        Ваша победная ставка: <strong>{{ bid.bid_amount|floatformat:0 }} ₸</strong>
+                        • С комиссией: <strong>{{ bid.amount_with_commission|floatformat:0 }} ₸</strong>
+                      </div>
+
+                      <div class="small text-muted">
+                        К оплате (с комиссией):
+                        {% if bid.lot.price_with_commission %}
+                          <strong>{{ bid.lot.price_with_commission|floatformat:0 }} ₸</strong>
+                        {% else %} — {% endif %}
+                      </div>
+
+                      <div class="text-muted">Дата: {{ bid.bid_time|date:"d.m.Y H:i" }}</div>
+                    </div>
+
+                    <div class="lot-actions">
+                      {% if not bid.lot.is_sold %}
+                        <a href="{% url 'lot_payment' bid.lot.id %}" class="btn btn-success btn-sm">Оплатить остаток</a>
+                      {% else %}
+                        <span class="text-muted">Оплачено</span>
+                      {% endif %}
+                      <a href="{% url 'lot_detail' bid.lot.slug %}" class="btn btn-outline-secondary btn-sm">К лоту</a>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p>У вас нет победивших ставок.</p>
+          {% endif %}
         </div>
+      </div>
     </div>
+
+    <!-- История покупок -->
+    <div class="col-md-12">
+      <div class="card">
+        <div class="card-header">✥ История покупок</div>
+        <div class="card-body">
+          {% if purchase_history %}
+            <div class="lot-grid">
+              {% for lot in purchase_history %}
+                <div class="lot-card">
+                  {% with img=lot.images.first %}
+                    {% if img %}
+                      <img class="lot-thumb" src="{{ img.image.url }}" alt="{{ lot.title }}">
+                    {% else %}
+                      <img class="lot-thumb" src="{% static 'img/placeholder.jpg' %}" alt="Нет изображения">
+                    {% endif %}
+                  {% endwith %}
+
+                  <div class="lot-body">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                      <h6 class="lot-title mb-0">
+                        <a href="{% url 'lot_detail' lot.slug %}" class="text-decoration-none text-dark">
+                          {{ lot.title }}
+                        </a>
+                      </h6>
+                    </div>
+                    <div class="lot-meta mb-2">
+                      Итого (с комиссией): <span class="lot-price">{{ lot.price_with_commission|floatformat:0 }} ₸</span>
+                      <div class="text-muted">Дата: {{ lot.created_at|date:"d.m.Y H:i" }}</div>
+                    </div>
+                    <div class="lot-actions">
+                      <a href="{% url 'lot_detail' lot.slug %}" class="btn btn-outline-secondary btn-sm">Смотреть</a>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p>У вас нет истории покупок.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
+
+<script src="https://epay.homebank.kz/payform/payment-api.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  const payButton = document.getElementById("payWithEpay");
+  if (payButton) {
+    payButton.addEventListener("click", async function() {
+      const btn = payButton;
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Создаём счёт…";
+
+      try {
+        const response = await fetch("{% url 'pay_deposit' %}", {
+          method: "POST",
+          headers: { "X-CSRFToken": getCSRFToken() },
+          credentials: "same-origin"
+        });
+
+        if (!response.ok) {
+          const text = await response.text();
+          alert("Ошибка запуска платежа:\n" + text);
+          return;
+        }
+
+        let data;
+        try {
+          data = await response.json();
+        } catch (e) {
+          const text = await response.text();
+          alert("Не удалось разобрать ответ сервера:\n" + text);
+          return;
+        }
+
+        if (data.error) {
+          alert("Ошибка: " + (data.error || "Неизвестно"));
+          return;
+        }
+
+        const paymentObject = {
+          invoiceId: data.invoice_id,
+          invoiceIdAlt: data.invoice_id,
+          backLink: "https://auction.bonart.kz/payment-success/",
+          failureBackLink: "{% url 'profile' %}",
+          autoBackLink: true,
+          postLink: "https://auction.bonart.kz/epay-callback/",
+          failurePostLink: "https://auction.bonart.kz/epay-callback/",
+          language: "RUS",
+          description: "Оплата депозита",
+          accountId: "{{ user.id }}",
+          terminal: "c578ece4-6916-4f5b-9702-a12ae223c473",
+          amount: data.amount,
+          currency: "KZT",
+          name: "{{ user.get_full_name }}",
+          email: "{{ user.email }}",
+          auth: data.auth
+        };
+
+        // Открываем платёжную форму
+        halyk.pay(paymentObject);
+
+      } catch (err) {
+        alert("Не удалось запустить оплату: " + (err && err.message ? err.message : err));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    });
+  }
+
+  function getCSRFToken() {
+    let cookieValue = null;
+    document.cookie.split(";").forEach(cookie => {
+      cookie = cookie.trim();
+      if (cookie.startsWith("csrftoken=")) {
+        cookieValue = cookie.substring("csrftoken=".length);
+      }
+    });
+    return cookieValue;
+  }
+});
+</script>
+
+<!-- Фильтр ставок по аукциону -->
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const filter = document.getElementById('auctionFilter');
+  const grid   = document.getElementById('activeBidsGrid');
+  if (!grid) return;
+
+  const apply = () => {
+    const val = filter ? filter.value : '';
+    grid.querySelectorAll('.lot-card').forEach(card => {
+      const aid = String(card.getAttribute('data-auction') || '');
+      card.style.display = (!val || val === aid) ? '' : 'none';
+    });
+  };
+
+  if (filter) {
+    const saved = localStorage.getItem('profile_auction_filter');
+    if (saved && [...filter.options].some(o => o.value === saved)) {
+      filter.value = saved;
+    }
+    filter.addEventListener('change', () => {
+      localStorage.setItem('profile_auction_filter', filter.value);
+      apply();
+    });
+  }
+
+  apply();
+});
+</script>
 {% endblock %}

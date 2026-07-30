@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru">
+<body style="margin:0; padding:0; background:#f5f5f5; font-family:Arial, sans-serif;">
+  <div style="max-width:640px; margin:0 auto; background:#ffffff; padding:30px;">
+
+    <h2 style="color:#222; margin-bottom:20px;">
+      {{ campaign.subject }}
+    </h2>
+
+    {% if campaign.image %}
+      <img src="https://auction.bonart.kz{{ campaign.image.url }}"
+           alt="{{ campaign.title }}"
+           style="width:100%; max-width:100%; border-radius:12px; margin-bottom:20px;">
+    {% endif %}
+
+    <div style="font-size:16px; line-height:1.6; color:#333;">
+      {{ campaign.body|linebreaks }}
+    </div>
+
+    {% if campaign.button_url %}
+      <div style="margin-top:30px;">
+        <a href="{{ campaign.button_url }}"
+           style="display:inline-block; background:#1f3c88; color:#ffffff; padding:14px 24px; text-decoration:none; border-radius:8px;">
+          {{ campaign.button_text }}
+        </a>
+      </div>
+    {% endif %}
+
+    <hr style="margin:30px 0; border:none; border-top:1px solid #eee;">
+
+    <p style="font-size:13px; color:#777;">
+      BonArt Auction<br>
+      https://auction.bonart.kz
+    </p>
+
+  </div>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Общие правила для всех поисковиков
+User-agent: *
+
+# Закрываем внутренние и личные страницы
+Disallow: /admin/
+Disallow: /profile/
+Disallow: /login/
+Disallow: /logout/
+Disallow: /register/
+Disallow: /my-bids/
+
+# Sitemap для всех
+Sitemap: https://auction.bonart.kz/sitemap.xml
+
+
+# Специально для Яндекса
+User-agent: Yandex
+Allow: /rss/
+Clean-param: page&sort&filter&sessionid
+

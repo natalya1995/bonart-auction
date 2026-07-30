@@ -1,0 +1,110 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Новая заявка BonArt</title>
+</head>
+<body style="margin:0;padding:40px 0;background:#f5f5f5;font-family:Arial,Helvetica,sans-serif;">
+
+<table width="100%" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+
+<table width="700" cellpadding="0" cellspacing="0" style="max-width:700px;background:#ffffff;border-collapse:collapse;border-radius:10px;overflow:hidden;">
+
+<tr>
+<td style="background:#fffdf8;padding:35px;text-align:center;border-bottom:3px solid #d4af37;">
+
+<img src="https://auction.bonart.kz/static/images/logoNew.png"
+alt="BonArt Auction House"
+width="240"
+style="display:block;margin:0 auto 20px;max-width:240px;height:auto;border:0;">
+
+<div style="font-size:13px;letter-spacing:4px;color:#8a6d1d;text-transform:uppercase;">
+Auction House
+</div>
+
+<h2 style="margin:18px 0 0;color:#343a40;font-size:28px;">
+Новая заявка на оценку
+</h2>
+
+</td>
+</tr>
+
+<tr>
+<td style="padding:40px;">
+
+<p style="font-size:16px;line-height:1.8;color:#555;">
+На сайте <strong>BonArt Auction House</strong> была отправлена новая заявка на предварительную оценку произведения искусства.
+</p>
+
+<table width="100%" cellpadding="12" cellspacing="0" style="border-collapse:collapse;border:1px solid #ececec;">
+
+<tr style="background:#fafafa;">
+<td width="220"><strong>Имя</strong></td>
+<td>{{ submission.name }}</td>
+</tr>
+
+<tr>
+<td><strong>Email</strong></td>
+<td>{{ submission.email }}</td>
+</tr>
+
+<tr style="background:#fafafa;">
+<td><strong>Телефон</strong></td>
+<td>
+<a href="https://wa.me/{{ submission.phone }}" style="color:#25D366;text-decoration:none;font-weight:bold;">
+{{ submission.phone }} 💬
+</a>
+</td>
+</tr>
+
+<tr>
+<td><strong>Автор</strong></td>
+<td>{{ submission.author|default:"—" }}</td>
+</tr>
+
+<tr style="background:#fafafa;">
+<td><strong>Название</strong></td>
+<td>{{ submission.title|default:"—" }}</td>
+</tr>
+
+</table>
+
+<div style="margin-top:30px;padding:20px;background:#fff8e6;border-left:5px solid #d4af37;border-radius:8px;">
+<strong style="color:#8a6d1d;">К заявке могут быть прикреплены:</strong>
+<ul style="margin:15px 0 0 20px;padding:0;color:#555;line-height:1.8;">
+<li>Основная фотография</li>
+<li>Оборотная сторона</li>
+<li>Подпись автора</li>
+<li>Дополнительные фотографии</li>
+</ul>
+</div>
+
+<div style="margin-top:30px;text-align:center;">
+<a href="https://wa.me/{{ submission.phone }}"
+style="display:inline-block;background:#25D366;color:#fff;text-decoration:none;padding:14px 28px;border-radius:8px;font-weight:bold;">
+💬 Связаться в WhatsApp
+</a>
+</div>
+
+</td>
+</tr>
+
+<tr>
+<td style="background:#2f2f2f;padding:25px;text-align:center;color:#cccccc;font-size:13px;">
+<strong style="color:#ffffff;">BonArt Auction House</strong><br>
+https://auction.bonart.kz
+</td>
+</tr>
+
+</table>
+
+</td>
+</tr>
+</table>
+
+</body>
+</html>

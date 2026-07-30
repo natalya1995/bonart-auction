@@ -1,0 +1,19 @@
+/* .navbar-brand img {
+    height: 50px !important; /* Измените размер по необходимости 
+    width: auto;
+    max-width: 150px;
+}
+ */
+
+img {
+    vertical-align: middle;
+    border-style: none;
+    width: auto;
+    max-width: 150px;
+}
+.brand-text{
+
+    font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
+    color: white;
+}
+   

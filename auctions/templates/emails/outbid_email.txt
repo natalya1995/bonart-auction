@@ -1,0 +1,8 @@
+Здравствуйте{% if user.username %}, {{ user.username }}{% endif %},
+
+Ваша заочная ставка больше не лидирует.
+
+Лот: {{ lot.title }}
+Текущая цена: {{ current_price }} ₸
+Ссылка на лот: {{ lot_url }}{% if live_url %}
+LIVE-аукцион: {{ live_url }}{% endif %}

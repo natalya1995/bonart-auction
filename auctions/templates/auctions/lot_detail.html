@@ -1,55 +1,224 @@
-<!-- templates/auctions/lot_detail.html -->
 {% extends 'auctions/base.html' %}
 {% load static %}
 
-{% block title %}{{ lot.title }}{% endblock %}
+{% block meta_title %}{{ lot.title }} – BonArt{% endblock %}
+{% block meta_description %}Лот «{{ lot.title }}». Участвуйте в торгах на BonArt Auction.{% endblock %}
 
 {% block content %}
-<div class="row">
-    <div class="col-md-6">
-        {% if lot.images.all %}
-            {% for image in lot.images.all %}
-                <img src="{{ image.image.url }}" class="img-fluid mb-2" alt="{{ lot.title }}">
-            {% endfor %}
-        {% else %}
-            <p>Изображение отсутствует.</p>
-        {% endif %}
-    </div>
-    <div class="col-md-6">
-        <h1>{{ lot.title }}</h1>
-        <p><strong>Описание:</strong> {{ lot.description }}</p>
-        <p><strong>Категория:</strong> {{ lot.get_category_display }}</p>
-        <p><strong>Начальная цена:</strong> {{ lot.start_price }} KZT</p>
-        <p><strong>Текущая цена:</strong> {{ lot.current_price|default:lot.start_price }} KZT</p>
-        <p><strong>Статус:</strong> {% if lot.is_sold %}Продан{% else %}Активен{% endif %}</p>
+<style>
+  .badge-status{position:absolute;left:0;top:-14px}
+  .top-badge-detail{position:absolute;right:12px;top:12px;background:#ffc107;color:#000;width:55px;
+    padding:6px 10px;border-radius:6px;font-weight:600}
+  .persistent-alert{border-left:4px solid rgba(0,0,0,.15)}
+  .price-box{background:#f8f9fa;border:1px solid #e9ecef;border-radius:8px;padding:12px 14px}
+  .price-box .line{display:flex;justify-content:space-between;margin:.25rem 0}
+  .price-box .line strong{font-weight:600}
 
-        {% if lot.auction.is_closed %}
-        <div class="alert alert-danger">
-            Аукцион завершён. Ставки больше не принимаются.
-        </div>
-    {% else %}
-        {% if user.is_authenticated %}
-            <form method="post">
-                {% csrf_token %}
-                <input type="number" name="bid_amount" placeholder="Введите вашу ставку" required>
-                <button type="submit" class="btn btn-success">Сделать ставку</button>
-            </form>
-        {% else %}
-            <p>Пожалуйста, <a href="{% url 'login' %}">войдите</a>, чтобы сделать ставку.</p>
-        {% endif %}
-    {% endif %}
-    
+  .status-box{border-radius:10px;padding:12px 14px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.05);border-left:6px solid}
+  .status-box.lead{border-color:#0d6efd;background:#e9f2ff}
+  .status-box.outbid{border-color:#dc3545;background:#fdecea}
+  .status-box .title{font-weight:700;margin-bottom:4px}
+  .status-box .note{font-size:.9rem;opacity:.85}
+</style>
+
+<div class="container py-4">
+  {% if error_message %}<div class="alert alert-danger mb-4">{{ error_message }}</div>{% endif %}
+  {% if success_message %}<div class="alert alert-success mb-4">{{ success_message }}</div>{% endif %}
+
+  <div class="row g-4">
+    <!-- Левая колонка: картинки -->
+    <div class="col-md-6 text-center position-relative">
+      {% if lot.lot_type == 'top' %}
+        <div class="top-badge-detail">ТОП</div>
+      {% endif %}
+
+      <span class="badge badge-status
+        {% if lot.status == 'pending' %}bg-secondary
+        {% elif lot.status == 'live' %}bg-success
+        {% elif lot.status == 'sold' %}bg-danger
+        {% elif lot.status == 'unsold' %}bg-warning text-dark
+        {% else %}bg-info
+        {% endif %}">
+        {{ lot.get_status_display|default:lot.status|capfirst }}
+      </span>
+
+      {% if lot.images.all %}
+        {% for image in lot.images.all %}
+          <img src="{{ image.image.url }}"
+               class="img-fluid rounded shadow-sm mb-3"
+               alt="{{ lot.title }}"
+               style="cursor:zoom-in"
+               data-bs-toggle="modal" data-bs-target="#imageModal"
+               onclick="document.getElementById('modalImage').src='{{ image.image.url }}'">
+        {% endfor %}
+      {% else %}
+        <img src="{% static 'img/placeholder.jpg' %}" class="img-fluid rounded shadow-sm mb-3" alt="Нет изображения">
+      {% endif %}
     </div>
+
+    <!-- Правая колонка: инфо и ставки -->
+    <div class="col-md-6">
+      <h2 class="mb-2">{{ lot.title }}</h2>
+      <p class="text-muted mb-8"><strong>Описание:</strong> {{ lot.description }}</p>
+
+      <div class="price-box mb-3">
+        <div class="line"><span>Начальная цена:</span><strong>{{ lot.start_price|floatformat:0 }} ₸</strong></div>
+        <div class="line">
+          <span>Текущая цена:</span>
+          <strong>
+    {% if lot.current_price %}
+      {{ lot.current_price|floatformat:0 }} ₸
+    {% else %}
+      — 
+    {% endif %}
+  </strong>
+        </div>
+
+
+        <div class="line">
+          <span>С комиссией ({{ lot.auction.commission_percent }}%):</span>
+          <strong>
+            {% if allow_remote %}
+              {{ pre_leader_total|default:lot.price_with_commission|floatformat:0 }} ₸
+            {% else %}
+              {{ lot.price_with_commission|floatformat:0 }} ₸
+            {% endif %}
+          </strong>
+        </div>
+      </div>
+
+      {% if allow_remote %}
+        <div class="mb-3">
+          {% comment %} <span class="badge bg-primary text-light py-2 px-3">
+            Лидирующая цена: {{ pre_leader_price|default:lot.start_price|floatformat:0 }} ₸
+          </span> {% endcomment %}
+        </div>
+
+        {% if user_absentee %}
+          {% if pre_leader_user_id == user.id %}
+            <div class="status-box lead mb-3">
+              <div class="title">Ваша заочная ставка лидирует</div>
+              {% comment %} <div class="note">Если кто-то предложит меньше вашего максимума, система автоматически поднимет вашу ставку на один шаг.</div> {% endcomment %}
+            </div>
+          {% else %}
+            <div class="status-box outbid mb-3">
+              <div class="title">Ваша заочная ставка перебита</div>
+              <div class="note">Чтобы снова лидировать, увеличьте свою максимальную ставку.</div>
+            </div>
+          {% endif %}
+          <p class="mb-2">
+            <span class="badge bg-warning text-dark">
+              Ваша максимальная ставка: {{ user_absentee.max_amount|floatformat:0 }} ₸
+              {% if user_absentee_is_outbid %}(перебит){% endif %}
+            </span>
+          </p>
+        {% endif %}
+      {% else %}
+        <div class="mb-3">
+          <span class="badge bg-primary text-light py-2 px-3">
+            Лидирующая ставка: {{ lot.current_price|default:lot.start_price|floatformat:0 }} ₸
+          </span>
+        </div>
+      {% endif %}
+
+      {% if not user.is_authenticated %}
+      <div class="alert alert-secondary mb-3 persistent-alert">
+        🔒 Чтобы участвовать в торгах, пожалуйста:
+        <a href="{% url 'login' %}?next={{ request.get_full_path }}" class="fw-semibold">
+          войдите
+        </a>
+        или
+        <a href="{% url 'register' %}" class="fw-semibold">
+          зарегистрируйтесь
+        </a>
+      </div>
+      {% elif not user_deposit %}
+        <div class="alert alert-warning mb-3 persistent-alert">
+          💳 Для участия необходим депозит.
+          <a class="btn btn-primary btn-sm ms-2" href="{% url 'profile' %}">Оплатить депозит</a>
+        </div>
+      {% endif %}
+
+      {% if allow_remote and user.is_authenticated and user_deposit %}
+        <form method="post" action="{% url 'place_bid' lot_slug=lot.slug %}" class="mb-3">
+          {% csrf_token %}
+          <input type="hidden" name="bid_type" value="remote">
+          <label for="id_bid_amount" class="form-label">
+            Сумма заочной ставки
+            {% if user_absentee %}{% endif %}
+          </label>
+          <select id="id_bid_amount" name="bid_amount" class="form-select mb-3" required>
+            {% for step in bid_steps %}
+              {% if not user_absentee or step > user_absentee.max_amount %}
+                <option value="{{ step }}">{{ step|floatformat:0 }} ₸</option>
+              {% endif %}
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-outline-success w-100">
+            📤 Сделать заочную ставку
+          </button>
+          <div class="form-text mt-2">
+            До старта система делает ставки за вас автоматически<div class=""></div>
+          </div>
+        </form>
+      {% endif %}
+
+      {% if allow_online %}
+        <div class="alert alert-success mb-3 persistent-alert">
+          ▶️ Аукцион уже идёт! Ставки принимаются в live-режиме.
+        </div>
+        <a href="{% url 'live_auction' lot.auction.id %}" class="btn btn-warning w-100 mb-3">
+          Перейти в live-аукцион
+        </a>
+      {% endif %}
+
+      {% if not allow_remote and not allow_online %}
+        <div class="alert alert-secondary mb-3 persistent-alert">
+          ⏸ Аукцион завершён. Ставки недоступны.
+        </div>
+      {% endif %}
+
+      <div class="mb-3">
+        {% if user.is_authenticated %}
+          <form action="{% url 'toggle_bookmark' lot.id %}?next={{ request.get_full_path }}" method="post">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-warning">
+              {% if lot.id in bookmarked_lot_ids %} ★ Удалить из избранного {% else %} ☆ В избранное {% endif %}
+            </button>
+          </form>
+        {% else %}
+          <a href="{% url 'login' %}?next={{ request.get_full_path }}" class="btn btn-outline-warning">☆ В избранное</a>
+        {% endif %}
+      </div>
+
+      <p class="mb-3">
+        <a class="bi bi-whatsapp" target="_blank"
+           href="https://wa.me/77761376007?text=Здравствуйте!%20Хочу%20узнать%20подробности%20по%20лоту%20«{{ lot.title|urlencode }}».">
+          Запросить об этом предмете
+        </a>
+      </p>
+
+      {% comment %} <div class="text-end"><small>Всего ставок: {{ lot.bids.count }}</small></div> {% endcomment %}
+
+      <div class="mt-4 d-flex justify-content-between">
+        {% if previous_lot %}
+          <a href="{% url 'lot_detail' lot_slug=previous_lot.slug %}" class="btn btn-outline-secondary">⋞ Предыдущий лот</a>
+        {% else %}<span></span>{% endif %}
+        {% if next_lot %}
+          <a href="{% url 'lot_detail' lot_slug=next_lot.slug %}" class="btn btn-outline-secondary">Следующий лот ⋟</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
 </div>
 
-<h3 class="mt-5">История ставок</h3>
-<ul class="list-group">
-    {% for bid in bids %}
-        <li class="list-group-item">
-            {{ bid.user.username }} — {{ bid.bid_amount }} KZT — {{ bid.get_status_display }} — {{ bid.bid_time|date:"d.m.Y H:i" }}
-        </li>
-    {% empty %}
-        <li class="list-group-item">Пока ставок нет.</li>
-    {% endfor %}
-</ul>
+<div class="modal fade" id="imageModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content bg-transparent border-0">
+      <div class="modal-body p-0 text-center">
+        <img id="modalImage" src="" class="img-fluid rounded shadow" alt="Просмотр">
+      </div>
+    </div>
+  </div>
+</div>
 {% endblock %}

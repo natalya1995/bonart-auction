@@ -1,0 +1,20 @@
+{% extends 'auctions/base.html' %}
+{% load static %}
+
+{% block title %}Страница не найдена{% endblock %}
+
+{% block content %}
+<div class="container text-center mt-5">
+    <h1 class="display-4 text-danger">404</h1>
+    <h2>Страница не найдена</h2>
+    <p class="lead">К сожалению, запрашиваемая страница не существует.</p>
+    <p>Возможно, вы ошиблись в адресе или лот уже удален.</p>
+    
+    <a href="{% url 'home' %}" class="btn btn-primary mt-3">На главную</a>
+    <a href="{% url 'auction_list' %}" class="btn btn-secondary mt-3">Посмотреть аукционы</a>
+    
+    <div class="mt-4">
+        <img src="{% static 'images/bonart-404.png' %}" alt="BonArt 404" class="img-fluid" style="max-width: 400px;">
+    </div>
+</div>
+{% endblock %}

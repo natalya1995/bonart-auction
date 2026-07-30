@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand
 from auctions.models import Auction
-from auctions.views import determine_winner
+from auctions.signals import determine_winner
 from django.utils.timezone import now
 
 class Command(BaseCommand):
@@ -11,5 +11,5 @@ class Command(BaseCommand):
         for auction in completed_auctions:
             auction.is_active = False
             auction.save()
-            determine_winner(auction.id)
+            determine_winner(auction)
         self.stdout.write(self.style.SUCCESS('Успешно завершены все завершённые аукционы'))

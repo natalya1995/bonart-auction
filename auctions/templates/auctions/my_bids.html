@@ -30,7 +30,7 @@
                 </td>
                 <td>
                     {% if bid.status == 'winner' and not bid.lot.is_sold and deposit %}
-                        <a href="{% url 'lot_payment' bid.lot.id %}" class="btn btn-success btn-sm">Оформить покупку</a>
+                        <a href="{% url 'lot_payment' bid.lot.slug %}" class="btn btn-success btn-sm">Оформить покупку</a>
                     {% elif bid.status == 'winner' and bid.lot.is_sold %}
                         <span class="text-success">Покупка оформлена</span>
                     {% else %}

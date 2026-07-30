@@ -9,25 +9,52 @@ https://docs.djangoproject.com/en/5.1/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.1/ref/settings/
 """
-
-from pathlib import Path
+import environ
 import os
 from django.contrib.messages import constants as message_constants
+from pathlib import Path
+from celery.schedules import crontab
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
+env = environ.Env()
+environ.Env.read_env(os.path.join(BASE_DIR, ".env"))
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-vo+in*a%928*&=h256-)idrg22e36c@*l0@$y#i18agh8#e4(a'
 
-# SECURITY WARNING: don't run with debug turned on in production!
+RECAPTCHA_SITE_KEY = env("RECAPTCHA_SITE_KEY")
+RECAPTCHA_SECRET_KEY = env("RECAPTCHA_SECRET_KEY")
+
+RECAPTCHA_USE_SSL = True
+
+EPAY_TOKEN_URL = env("EPAY_TOKEN_URL", default=None)
+EPAY_PAYMENT_URL = env("EPAY_PAYMENT_URL", default=None)
+EPAY_CLIENT_ID = env("EPAY_CLIENT_ID", default=None)
+EPAY_CLIENT_SECRET = env("EPAY_CLIENT_SECRET", default=None)
+EPAY_TERMINAL_ID = env("EPAY_TERMINAL_ID", default=None)
+EPAY_AUTH_URL = env("EPAY_AUTH_URL", default=None)
+EPAY_RSA_KEY_URL = env("EPAY_RSA_KEY_URL", default=None)
+
+SECRET_KEY = env("SECRET_KEY")
+
 DEBUG = False
 
-ALLOWED_HOSTS = []
+BREVO_API_KEY = env("BREVO_API_KEY", default="")
+
+ALLOWED_HOSTS = ['64.227.115.228','auction.bonart.kz', 'www.auction.bonart.kz', '127.0.0.1', 'localhost']
+
+WAGTAILADMIN_BASE_URL = "https://auction.bonart.kz"
+
+SITE_URL = "https://auction.bonart.kz"
+
+
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+CSRF_FAILURE_VIEW = 'auctions.views.csrf_failure'
+
+HANDLER404 = 'auctions.views.custom_404'
 
 MESSAGE_TAGS = {
     message_constants.DEBUG: 'secondary',
@@ -36,44 +63,149 @@ MESSAGE_TAGS = {
     message_constants.WARNING: 'warning',
     message_constants.ERROR: 'danger',
 }
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.example.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = 'your-email@example.com'
-EMAIL_HOST_PASSWORD = 'your-email-password'
-DEFAULT_FROM_EMAIL = 'BonArt Auction <no-reply@bonartauction.com>'
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND",
+    default="django.core.mail.backends.smtp.EmailBackend"
+)
 
-LOGIN_URL = 'login'  # Имя маршрута для входа
-LOGIN_REDIRECT_URL = 'home'  # Маршрут после успешного входа
-LOGOUT_REDIRECT_URL = 'home'  # Маршрут после выхода
+EMAIL_HOST = env("EMAIL_HOST", default="smtp-relay.brevo.com")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+
+DEFAULT_FROM_EMAIL = env(
+    "DEFAULT_FROM_EMAIL",
+    default="BonArt <no-reply@auction.bonart.kz>"
+)
+
+SERVER_EMAIL = env(
+    "SERVER_EMAIL",
+    default="BonArt <no-reply@auction.bonart.kz>"
+)
+
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=20)
+
 
 INSTALLED_APPS = [
-    
+    'jazzmin',
+    'import_export',
+    'chartjs',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.sitemaps',
+    'django_celery_beat',
+    'django_celery_results',
+    'rest_framework',
     'auctions.apps.AuctionsConfig',
+    'channels',
+    'captcha',
 ]
 
+ASGI_APPLICATION = "bonart_auction.asgi.application"
 
-CELERY_BROKER_URL = 'redis://localhost:6379/0'  # URL вашего брокера (Redis)
-CELERY_RESULT_BACKEND = 'redis://localhost:6379/0'  # Backend для хранения результатов
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": { "hosts": [("127.0.0.1", 6379)] },
+    },
+}
+CSRF_TRUSTED_ORIGINS = [
+    "https://auction.bonart.kz",
+    "https://www.auction.bonart.kz",
+]
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+USE_X_FORWARDED_HOST = True
+JAZZMIN_SETTINGS = {
+    "site_title": "BonArt Auction Admin",
+    "site_header": "BonArt Управление",
+    "site_brand": "BonArt",
+    "welcome_sign": "Добро пожаловать в админку BonArt",
+    "site_logo": "images/bonart_logo_silver.png", 
+    "custom_css": "css/custom_admin.css", 
+    "login_logo": "",
+    "copyright": "BonArt © 2025",
+    "show_sidebar": True,
+    "navigation_expanded": True,
+    "topmenu_links": [
+        {"name": "Сайт", "url": "/", "new_window": True},
+        {"app": "auctions"},
+        {"model": "auth.User"},
+    ],
+    "order_with_respect_to": ["auctions", "users", "auth", "django_celery_beat"],
+    "show_ui_builder": True,
+    "default_icon_parents": "fas fa-ellipsis-h",
+    "default_icon_children": "fas fa-ellipsis-h",
+    "icons": {
+        "auth.user": "fas fa-user",
+        "auth.group": "fas fa-users",
+        "auctions.auction": "fas fa-gavel",         # Аукционы 🔨
+        "auctions.lot": "fa-sharp-duotone fa-regular fa-images",     # Лоты 🎨
+        "auctions.bid": "fas fa-coins",             # Ставки 💸
+        "auctions.deposit": "fas fa-wallet",        # Депозиты 👛
+        "auctions.lotpayment": "fas fa-money-bill", # Оплаты 💵
+        "auctions.userprofile": "fas fa-id-card",   # Профиль 🧾
+        "auctions.lotimage": "fa-sharp fa-regular fa-image",
+    },
+
+    "related_modal_active": True,  
+    
+}
+JAZZMIN_UI_TWEAKS = {
+    "navbar_small_text": False,
+    "footer_small_text": False,
+    "body_small_text": True,
+    "brand_small_text": False,
+    "brand_colour": "navbar-navy",
+    "accent": "accent-navy",
+    "navbar": "navbar-navy navbar-dark",
+    "no_navbar_border": False,
+    "navbar_fixed": True,
+    "layout_boxed": False,
+    "footer_fixed": False,
+    "sidebar_fixed": False,
+    "sidebar": "sidebar-light-warning",
+    "sidebar_nav_small_text": False,
+    "sidebar_disable_expand": False,
+    "sidebar_nav_child_indent": False,
+    "sidebar_nav_compact_style": True,
+    "sidebar_nav_legacy_style": False,
+    "sidebar_nav_flat_style": False,
+    "theme": "litera",
+    "dark_mode_theme": None,
+    "button_classes": {
+        "primary": "btn-outline-primary",
+        "secondary": "btn-secondary",
+        "info": "btn-info",
+        "warning": "btn-warning",
+        "danger": "btn-outline-danger",
+        "success": "btn-success"
+    },
+    "actions_sticky_top": True
+}
+
+CELERY_BROKER_URL = 'redis://localhost:6379/0' 
+CELERY_RESULT_BACKEND = 'redis://localhost:6379/0'  
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
-CELERY_TIMEZONE = 'UTC'  # Установите вашу временную зону
+CELERY_TIMEZONE = 'UTC'  
 
-# Настройка периодических задач через Celery Beat
+CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
 CELERY_BEAT_SCHEDULE = {
-    'close-expired-auctions-every-minute': {
+    'close_expired_auctions_every_minute': {
         'task': 'auctions.tasks.close_expired_auctions',
-        'schedule': 60.0,  # Каждую минуту
+        'schedule': crontab(minute='*'),
     },
 }
+
 
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 LOGGING = {
@@ -98,12 +230,9 @@ LOGGING = {
 }
 
 
-# settings.py
-TELEGRAM_BOT_TOKEN = '7328241609:AAEykAshzlBpX0CGIkAGcVDLTHtAM_R0Bu8'
 
-TWILIO_ACCOUNT_SID = 'ACc2700ae53baab5f2f158a38c4a3f0f8d'  # Получите из Twilio Console
-TWILIO_AUTH_TOKEN = 'acce47bf6161a5dff057ff79456ee45d'   # Получите из Twilio Console
-TWILIO_WHATSAPP_NUMBER = 'whatsapp:+14155238886'  # Номер из Sandbox
+# settings.py
+TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default=None)
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -137,23 +266,24 @@ TEMPLATES = [
 WSGI_APPLICATION = 'bonart_auction.wsgi.application'
 
 
-# Database
-# https://docs.djangoproject.com/en/5.1/ref/settings/#databases
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'bonart_db',
-        'USER': 'postgres',
-        'PASSWORD': '1234',
-        'HOST': 'localhost',
-        'PORT': '5432',
+        'ENGINE': env('DB_ENGINE', default='django.db.backends.postgresql'),
+        'NAME': env('DB_NAME', default='bonart_db'),
+        'USER': env('DB_USER', default='postgres'),
+        'PASSWORD': env('DB_PASSWORD', default=''),
+        'HOST': env('DB_HOST', default='localhost'),
+        'PORT': env('DB_PORT', default='5432'),
     }
 }
 
+PLANFIX_URL = env(
+    'PLANFIX_URL',
+    default='https://bonart.planfix.com/rest'
+)
 
-# Password validation
-# https://docs.djangoproject.com/en/5.1/ref/settings/#auth-password-validators
+PLANFIX_TOKEN = env('PLANFIX_TOKEN', default='')
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -169,34 +299,38 @@ AUTH_PASSWORD_VALIDATORS = [
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
     },
 ]
+
 AUTH_USER_MODEL = 'auctions.CustomUser'
 
-# Устанавливает время жизни сессии в секундах (например, 5 минут = 300 секунд)
+
 SESSION_COOKIE_AGE = 300
 
-# Указывает, чтобы сессия истекала, если пользователь закрыл браузер
+
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
-# Internationalization
-# https://docs.djangoproject.com/en/5.1/topics/i18n/
 
 LANGUAGE_CODE = 'ru-RU'
 
-TIME_ZONE = 'Asia/Almaty'  # Часовой пояс для Казахстана
-USE_TZ = True  # Обязательно оставить включённым
+TIME_ZONE = 'Asia/Almaty'  
+USE_TZ = True  
 
 
-LOGOUT_REDIRECT_URL = '/'  # Перенаправление на главную страницу после выхода
+LOGOUT_REDIRECT_URL = '/'  
 
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/5.1/howto/static-files/
+
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
 STATIC_URL = '/static/'
-STATICFILES_DIRS = [os.path.join(BASE_DIR, 'static')]
 
-# Default primary key field type
-# https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
+STATIC_ROOT = '/var/www/bonart-auction/static/'
+
+STATICFILES_DIRS = [
+    BASE_DIR / "auctions/static",  
+]
+
+SITE_BASE_URL = "https://auction.bonart.kz"
+EMAIL_INLINE_IMAGES = True  # если хотите cid-вставку
+
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

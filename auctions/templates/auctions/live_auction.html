@@ -1,0 +1,485 @@
+{# templates/auctions/live_auction.html #}
+{% extends 'auctions/base.html' %}
+{% load static %}
+
+{% block content %}
+<style>
+  .countdown-banner{
+  position: sticky; top:0; z-index:1040;
+  background:rgba(7, 14, 43, 0.75);; color:#fff;
+  padding:.75rem 0; box-shadow:0 2px 12px rgba(17, 35, 116, 0.62);
+  border-radius: 15px;
+}
+.countdown-banner .cd-time .cd-box{
+  display:inline-flex; align-items:baseline; gap:.25rem;
+  padding:.2rem .5rem; border-radius:.5rem; background:#1f2937;
+  font-variant-numeric: tabular-nums;
+}
+.countdown-banner .cd-time .cd-box > span{ font-size:1.05rem; font-weight:700; }
+.countdown-banner .cd-time .cd-box > small{ opacity:.8; }
+.countdown-banner .cd-time .cd-sep{ opacity:.5; }
+@media (max-width:576px){
+  .countdown-banner .cd-time .cd-box > span{ font-size:1rem; }
+}
+
+  /* layout */
+  .auction-layout{display:flex;gap:1.5rem;align-items:flex-start}
+  .auction-sidebar{flex:0 0 320px;position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto}
+  .auction-main{flex:1 1 auto}
+  @media (max-width: 992px){
+    .auction-layout{flex-direction:column}
+    .auction-sidebar{position:static;max-height:none;overflow:visible}
+  }
+
+  /* sidebar / lists */
+  .lot-list{display:flex;flex-direction:column;gap:.5rem}
+  .lot-card{display:flex;gap:.6rem;padding:.45rem;border:1px solid #e9ecef;border-radius:10px;background:#fff;text-decoration:none;color:inherit}
+  .lot-card:hover{box-shadow:0 6px 18px rgba(0,0,0,.06)}
+  .lot-thumb{width:64px;height:64px;border-radius:8px;background:#f5f5f5 center/cover no-repeat}
+  .lot-meta{flex:1 1 auto;min-width:0}
+  .lot-title{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .lot-prices{font-size:.9rem}
+  .lot-prices .muted{color:#6c757d}
+  .lot-card.current{outline:2px solid #198754}
+
+  /* по умолчанию показываем первые 8 карточек */
+  .lot-list .lot-card:nth-child(n+9){display:none}
+  /* в режиме expanded показываем все */
+  .lot-list.expanded .lot-card{display:flex}
+
+  /* timeline */
+  .timeline{position:relative;padding-left:30px;max-height:220px;overflow:auto;background:#f8f9fa;padding:8px;border-radius:6px;border:1px solid #e9ecef}
+  .timeline::before{content:"";position:absolute;left:12px;top:8px;bottom:8px;width:2px;background:#dee2e6}
+  .tl-item{position:relative;margin-bottom:10px}
+  .tl-item:last-child{margin-bottom:0}
+  .tl-dot{position:absolute;left:6px;top:6px;width:12px;height:12px;border-radius:50%;background:#0d6efd}
+  .tl-item.new .tl-dot{animation:pulse 1s ease-out;background:#ffc107}
+  .tl-content{margin-left:30px;padding:6px 10px;background:#fff;border:1px solid #e9ecef;border-radius:6px}
+  @keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.25)}100%{transform:scale(1)}}
+
+  /* misc */
+  #timer-bar{transition:width 1s linear,background-color .4s ease}
+  .lead-badge{margin-bottom:10px}
+  .lead-badge .alert{padding:.5rem .75rem;margin:0}
+  .bid-btn[disabled]{pointer-events:none;opacity:.6}
+</style>
+<!-- ВСТАВЬ СРАЗУ ПЕРЕД <div class="container py-4"> -->
+<div id="pre-banner" class="countdown-banner" role="status" aria-live="polite" style="display:none">
+  <div class="container">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <div class="fw-semibold"> Онлайн аукцион ещё не начался — до старта:</div>
+      <div class="cd-time d-flex align-items-center gap-2">
+        <span class="cd-box"><span id="cd-days">00</span><small>д</small></span>
+        <span class="cd-sep">:</span>
+        <span class="cd-box"><span id="cd-hours">00</span><small>ч</small></span>
+        <span class="cd-sep">:</span>
+        <span class="cd-box"><span id="cd-mins">00</span><small>м</small></span>
+        <span class="cd-sep">:</span>
+        <span class="cd-box"><span id="cd-secs">00</span><small>с</small></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="container py-4">
+ 
+
+  <!-- csrf -->
+  <form id="csrf-form" style="display:none;">{% csrf_token %}</form>
+
+  <section class="p-3 mb-4 bg-light rounded">
+    
+    <h2 class="h5 mb-2">{{ auction.title }}</h2>
+    <ul class="mb-0 small">
+      <li>Ставки принимаются только при наличии депозита.</li>
+      <li>Каждая новая ставка ≥ текущей цены + шаг.</li>
+      <li>При одновременных ставках выигрывает более ранняя по времени.</li>
+      <li>После обнуления таймера лот закрывается.</li>
+    </ul>
+  </section>
+
+  <div class="auction-layout">
+    <!-- SIDEBAR -->
+   {% if show_sidebar %}
+<aside class="auction-sidebar">
+  <div class="lot-list" id="lotList">
+    {% for lot in lots %}
+      <a class="lot-card {% if lot.status == 'live' %}current{% endif %}"
+         href="?lot={{ lot.slug }}"
+         data-lot-slug="{{ lot.slug }}"
+         data-lot-num="{{ lot.lot_number|default:0 }}">
+        {% with img=lot.images.first %}
+          <div class="lot-thumb"
+               style="background-image:
+                 url('{% if img %}{{ img.image.url }}{% else %}{% static 'img/placeholder.jpg' %}{% endif %}'),
+                 url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2264%22 height=%2264%22><rect width=%2264%22 height=%2264%22 fill=%22%23f0f0f0%22/><text x=%2232%22 y=%2238%22 font-size=%2210%22 text-anchor=%22middle%22 fill=%22%23999%22>no img</text></svg>');">
+          </div>
+        {% endwith %}
+        <div class="lot-meta">
+          <div class="d-flex align-items-center gap-2 mb-1">
+            {% if lot.status == 'live' %}<span class="badge bg-success">LIVE</span>{% endif %}
+            {% if lot.status == 'pending' %}<span class="badge bg-secondary">Ожидает</span>{% endif %}
+            {% if lot.lot_type == 'top' %}<span class="badge bg-warning text-dark">ТОП</span>{% endif %}
+          </div>
+          <div class="lot-title" title="{{ lot.title }}">✥ {{ lot.title }}</div>
+          <div class="lot-prices">
+            <span class="muted">Старт:</span> <strong>{{ lot.start_price|floatformat:0 }} ₸</strong>
+            <span class="muted ms-2">Текущая:</span>
+            <strong>{% if lot.current_price %}{{ lot.current_price|floatformat:0 }} ₸{% else %}—{% endif %}</strong>
+          </div>
+        </div>
+      </a>
+    {% empty %}
+      <div class="text-muted small">В этом аукционе пока нет лотов.</div>
+    {% endfor %}
+  </div>
+  <button id="toggleListBtn" class="btn btn-light btn-sm w-100 mt-2" type="button">Показать ещё</button>
+</aside>
+{% endif %}
+
+
+    <!-- MAIN -->
+    <section class="auction-main">
+
+
+      <div id="hero-finished" class="alert alert-success" style="display:none">
+        ✅ Аукцион завершён. Спасибо за участие!
+      </div>
+
+      <div id="hero-error" class="alert alert-danger" style="display:none">
+        ⚠️ Ошибка связи. <span id="hero-error-text"></span>
+        <button type="button" class="btn btn-sm btn-light ms-2" onclick="location.reload()">Обновить</button>
+      </div>
+
+      <!-- карточка активного лота -->
+      <div id="lot-block" class="card p-3" style="display:none;">
+        <div class="card-header position-relative pb-0 border-0 bg-white">
+          <h4 id="lot-title" class="mb-1" data-slug=""></h4>
+          <span id="badge-top" class="badge bg-warning text-dark position-absolute top-0 end-0" style="display:none">ТОП</span>
+        </div>
+        <div class="card-body">
+          <img id="lot-image" class="img-fluid rounded mb-3" alt="Лот">
+          <p id="lot-desc" class="mb-3"></p>
+
+          <div class="row mb-3">
+            <div class="col-sm-4"><strong>Начальная цена:</strong> <span id="lot-start">—</span> ₸</div>
+            <div class="col-sm-4">
+  <strong>Текущая цена:</strong>
+  <span id="lot-price">—</span> ₸
+</div>
+
+            <div class="col-sm-4"><strong>С комиссией:</strong> <span id="lot-pwc">—</span> ₸</div>
+          </div>
+
+          <div class="progress mb-3">
+            <div id="timer-bar" class="progress-bar bg-success" role="progressbar" style="width:100%">20s</div>
+          </div>
+
+          <div id="lead-badge" class="lead-badge"></div>
+
+          <div id="bid-feed" class="timeline mb-3"></div>
+
+          <div id="deposit-warning" class="alert alert-warning mb-3" style="display:none"> 
+            💳 Для участия необходим депозит.
+          </div>
+
+          <div id="bid-options" class="d-flex flex-wrap gap-2 mb-2" style="display:none;"></div>
+          <div id="bid-hint" class="text-muted small"></div>
+
+          <div class="text-end">
+            <small>Всего ставок: <span id="bid-count">0</span></small>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const dataUrl       = "{% url 'live_data' auction.id %}" + window.location.search;
+  const csrftoken     = (document.querySelector('#csrf-form input[name=csrfmiddlewaretoken]')||{}).value || '';
+  const LOT_DURATION  = 40;
+  const PLACEHOLDER   = "{% static 'img/placeholder.jpg' %}";
+  const PLACEHOLDER_FALLBACK =
+    'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="100%" height="100%" fill="%23f0f0f0"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="%23999" font-size="20">no image</text></svg>';
+
+  // sidebar show-more
+  const listEl  = document.getElementById('lotList');
+  const btnMore = document.getElementById('toggleListBtn');
+  function updateMoreBtn(){
+    const total  = listEl.querySelectorAll('.lot-card').length;
+    const base   = 8;
+    const hidden = Math.max(0, total - base);
+    if(!hidden){ btnMore.style.display='none'; return; }
+    btnMore.style.display='block';
+    btnMore.textContent = listEl.classList.contains('expanded')
+      ? 'Свернуть список'
+      : `Показать ещё (+${hidden})`;
+  }
+  btnMore.addEventListener('click', () => { listEl.classList.toggle('expanded'); updateMoreBtn(); });
+  updateMoreBtn();
+
+  // ===== PRE-START sticky banner & helpers =====
+  const preBanner = document.getElementById('pre-banner');
+  const cdDays  = document.getElementById('cd-days');
+  const cdHours = document.getElementById('cd-hours');
+  const cdMins  = document.getElementById('cd-mins');
+  const cdSecs  = document.getElementById('cd-secs');
+
+  const heroFinished = document.getElementById('hero-finished');
+  const heroError    = document.getElementById('hero-error');
+  const heroErrorText= document.getElementById('hero-error-text');
+
+  // СНАЧАЛА получаем blockEl (объявляем ОДИН раз)
+  const blockEl = document.getElementById('lot-block');
+
+  // Безопасный display
+  function safeDisplay(el, val){ if (el) el.style.display = val; }
+
+  // ЕДИНСТВЕННАЯ пара функций показа/скрытия
+  function hideAll(){ safeDisplay(heroFinished, 'none'); safeDisplay(heroError, 'none'); }
+  function show(el){ hideAll(); safeDisplay(blockEl, 'none'); safeDisplay(el, 'block'); }
+
+  // Обратный отсчёт до старта (Д/Ч/М/С)
+  let remainingStartSec = null;
+  const pad2 = (n)=>{ n=Math.max(0, n|0); return n<10?'0'+n:String(n); };
+  function setCountdown(seconds){
+    if (Number.isFinite(seconds)) remainingStartSec = Math.max(0, Math.floor(seconds));
+    const r = Math.max(0, remainingStartSec ?? 0);
+    const d = Math.floor(r/86400);
+    const h = Math.floor((r%86400)/3600);
+    const m = Math.floor((r%3600)/60);
+    const s = r%60;
+    if (cdDays)  cdDays.textContent  = pad2(d);
+    if (cdHours) cdHours.textContent = pad2(h);
+    if (cdMins)  cdMins.textContent  = pad2(m);
+    if (cdSecs)  cdSecs.textContent  = pad2(s);
+  }
+  // локальный тик между запросами к серверу
+  setInterval(() => {
+    if (preBanner && preBanner.style.display !== 'none' && remainingStartSec !== null) {
+      remainingStartSec = Math.max(0, remainingStartSec - 1);
+      setCountdown(); // перерисовать
+    }
+  }, 1000);
+
+  // main UI
+  const titleEl = document.getElementById('lot-title');
+  const badgeTop = document.getElementById('badge-top');
+  const imageEl = document.getElementById('lot-image');
+  const descEl = document.getElementById('lot-desc');
+  const startEl = document.getElementById('lot-start');
+  const priceEl = document.getElementById('lot-price');
+  const pwcEl = document.getElementById('lot-pwc');
+  const timerBar = document.getElementById('timer-bar');
+  const leadBadge = document.getElementById('lead-badge');
+  const feedEl = document.getElementById('bid-feed');
+  const warnEl = document.getElementById('deposit-warning');
+  const optsEl = document.getElementById('bid-options');
+  const hintEl = document.getElementById('bid-hint');
+  const bidCountEl = document.getElementById('bid-count');
+
+  // ===== Состояние баннера (липкое) =====
+  // 'none' | 'lead_live' | 'lead_abs' | 'outbid'
+  let bannerState = 'none';
+  let prevLotSlug = null;
+  function setBanner(state){
+    bannerState = state;
+    if(state === 'lead_live'){
+      leadBadge.innerHTML = '<div class="alert alert-success">💸 Ваша ставка лидирует</div>';
+    }else if(state === 'lead_abs'){
+      leadBadge.innerHTML = '<div class="alert alert-success">💸 Ваша заочная ставка лидирует</div>';
+    }else if(state === 'outbid'){
+      leadBadge.innerHTML = '<div class="alert alert-danger">⚠️ Вас перебили</div>';
+    }else{
+      leadBadge.innerHTML = '';
+    }
+  }
+
+  function renderTimeline(d, L){
+    const n = (v)=>isNaN(Number(v))?0:Number(v);
+    const items = [{ amount: n(L.start_price), label:'Начальная цена' }]
+      .concat((d.recent_bids || []).map(a => ({ amount: n(a), label:'Ставка (live)' })));
+    const last = items.slice(-6);
+    feedEl.innerHTML = '';
+    last.forEach((it, i)=>{
+      const row = document.createElement('div');
+      row.className = 'tl-item' + (i === last.length-1 ? ' new':'');
+      row.innerHTML = `
+        <div class="tl-dot"></div>
+        <div class="tl-content"><strong>${it.amount.toLocaleString()} ₸</strong><br>
+          <small class="text-muted">${it.label}</small>
+        </div>`;
+      feedEl.append(row);
+    });
+    feedEl.scrollTop = feedEl.scrollHeight;
+  }
+
+  function makeBidButton(amount, disabled, reason){
+    const n = (v)=>isNaN(Number(v))?0:Number(v);
+    optsEl.innerHTML='';
+    const btn = document.createElement('button');
+    btn.type='button';
+    btn.className='btn btn-outline-primary bid-btn';
+    btn.textContent = `${n(amount).toLocaleString()} ₸`;
+    btn.disabled = !!disabled;
+    if(!disabled){
+      btn.addEventListener('click', ()=> placeBid(amount, 'online'));
+      hintEl.textContent='';
+    }else{
+      hintEl.textContent = reason || '';
+    }
+    optsEl.append(btn);
+  }
+
+  async function placeBid(amount, type){
+    const slug = titleEl.dataset.slug;
+    try{
+      const res = await fetch(`/lot/${slug}/place_bid/`, {
+        method: 'POST',
+        credentials:'same-origin',
+        headers:{
+          'X-CSRFToken': csrftoken,
+          'X-Requested-With': 'XMLHttpRequest',
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({ bid_amount: amount, bid_type: type })
+      });
+      if(!res.ok){
+        let msg='Ошибка при ставке';
+        try{ const data = await res.json(); if(data && data.error) msg=data.error; }catch(_){}
+        alert(msg);
+      }
+    }catch(_){ alert('Сеть недоступна. Попробуйте ещё раз.'); }
+    finally{ refresh(); }
+  }
+
+  function updateTimer(rem){
+    const left = Math.max(0, Number(rem||0));
+    const pct = Math.min(100, Math.max(0, (left/LOT_DURATION)*100));
+    timerBar.style.width = pct + '%';
+    timerBar.textContent = `${Math.ceil(left)}s`;
+    timerBar.classList.remove('bg-success','bg-warning','bg-danger');
+    if(left > LOT_DURATION*0.5)      timerBar.classList.add('bg-success');
+    else if(left > LOT_DURATION*0.25)timerBar.classList.add('bg-warning');
+    else                             timerBar.classList.add('bg-danger');
+  }
+
+  // выделение текущего лота в сайдбаре
+  function highlightSidebar(slug){
+    document.querySelectorAll('.lot-card').forEach(a=>{
+      if(a.dataset.lotSlug === slug) a.classList.add('current');
+      else a.classList.remove('current');
+    });
+  }
+
+  async function refresh(){
+    try{
+      const resp = await fetch(dataUrl, { credentials:'same-origin' });
+      if(!resp.ok) throw new Error(resp.status);
+      const ct = (resp.headers.get('content-type') || '').toLowerCase();
+      if (!ct.includes('application/json')) throw new Error('non-json');
+
+      const d = await resp.json();
+      if (!d.started) {
+        if (preBanner) preBanner.style.display = 'block';
+        setCountdown(Number(d.remaining_start));
+        blockEl.style.display = 'none';
+        heroFinished.style.display = 'none';
+        heroError.style.display = 'none';
+        return;
+      } else {
+        if (preBanner) preBanner.style.display = 'none';
+      }
+
+      if(d.finished){ show(heroFinished); return; }
+
+      const L = d.lot;
+
+      // Сброс при смене лота
+      if (prevLotSlug !== L.slug) {
+        prevLotSlug = L.slug;
+        setBanner('none');           // сбрасываем наследие прошлого лота
+        highlightSidebar(L.slug);
+      }
+
+      hideAll(); blockEl.style.display='block';
+
+      titleEl.textContent = L.title || '';
+      titleEl.dataset.slug = L.slug || '';
+      badgeTop.style.display = (L.lot_type === 'top') ? 'inline-block' : 'none';
+
+      imageEl.src = L.image_url || PLACEHOLDER;
+      imageEl.alt = L.title || 'Лот';
+      imageEl.onerror = () => { imageEl.onerror = null; imageEl.src = PLACEHOLDER_FALLBACK; };
+
+      descEl.textContent = L.description || '';
+      startEl.textContent = Number(L.start_price || 0).toLocaleString();
+
+      const shownPrice = d.db_has_current ? Number(d.current_price) : Number(L.start_price);
+      if (d.db_has_current && d.current_price != null) {
+        priceEl.textContent = Number(d.current_price).toLocaleString();
+      } else {
+        priceEl.textContent = '—';
+      }
+
+
+      pwcEl.textContent = Number(d.price_with_commission || 0).toLocaleString();
+      bidCountEl.textContent = d.total_bids ?? 0;
+
+      updateTimer(d.remaining);
+
+      renderTimeline(d, L);
+
+      // Только live-ставки для логики «Вас перебили»
+      const liveCount = (d.recent_bids || []).length;
+
+      // Текущий статус лидерства в ЭТОМ лоте
+      const leadNow = d.is_top_user ? 'lead_live'
+                   : (d.is_effective_top_user ? 'lead_abs' : 'none');
+
+      // Липкая логика
+      if ((bannerState === 'lead_live' || bannerState === 'lead_abs')
+           && leadNow === 'none' && liveCount > 0) {
+        setBanner('outbid');
+      } else if (leadNow !== 'none') {
+        setBanner(leadNow);
+      } else if (bannerState === 'outbid') {
+        // оставляем «Вас перебили», пока пользователь сам не выйдет в лидеры
+      } else {
+        setBanner('none');
+      }
+
+      const needsDeposit = !!L.needs_deposit;
+      warnEl.style.display = needsDeposit ? 'block' : 'none';
+      optsEl.style.display = needsDeposit ? 'none' : 'flex';
+
+      if(!needsDeposit){
+        const nextFromServer = Number(d.next_bid);
+        const disable = d.is_top_user || d.is_effective_top_user;
+        const reason = disable
+          ? (d.is_top_user ? 'Вы лидируете. Дождитесь ставки соперника.' : 'Ваша заочная ставка лидирует.')
+          : '';
+        if (!Number.isNaN(nextFromServer)) {
+          makeBidButton(nextFromServer, disable, reason);
+        } else {
+          makeBidButton(Number(L.start_price || 0), disable, reason);
+        }
+      } else {
+        hintEl.textContent='';
+      }
+
+    }catch(e){
+      console.error(e);
+      heroErrorText.textContent = (e && e.message) ? `(${e.message})` : '';
+      show(heroError);
+    }
+  }
+
+  refresh();
+  setInterval(refresh, 1000);
+});
+</script>
+
+{% endblock %}

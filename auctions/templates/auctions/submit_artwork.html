@@ -1,0 +1,273 @@
+{% extends 'auctions/base.html' %}
+{% load static %}
+{% block content %}
+
+<style>
+
+.submit-wrapper{
+    max-width:900px;
+    margin:auto;
+}
+
+.submit-card{
+    background:#fff;
+    border-radius:18px;
+    box-shadow:0 10px 35px rgba(0,0,0,.08);
+    overflow:hidden;
+}
+
+.submit-header{
+    color: #343a40;
+    padding: 10px;
+    text-align: center;
+    background-color: #fffdf8;
+
+}
+
+.submit-header h1{
+    font-size:32px;
+    margin-bottom:10px;
+}
+
+.submit-header p{
+    opacity:.9;
+    margin:0;
+}
+
+.form-section{
+    padding:35px;
+}
+
+.form-section h3{
+    color:#333;
+    margin-bottom:25px;
+    border-left:5px solid #c8a84a;
+    padding-left:15px;
+}
+
+.form-section p{
+    margin-bottom:18px;
+}
+
+.form-section label{
+    display:block;
+    font-weight:600;
+    margin-bottom:8px;
+}
+
+.form-section input,
+.form-section select,
+.form-section textarea{
+    width:100%;
+    border:1px solid #d8d8d8;
+    border-radius:10px;
+    padding:12px;
+    transition:.25s;
+}
+
+.form-section input:focus,
+.form-section select:focus,
+.form-section textarea:focus{
+    outline:none;
+    border-color:#c8a84a;
+    box-shadow:0 0 0 .2rem rgba(200,168,74,.2);
+}
+
+.photo-box{
+    background:#fffdf8;
+    border:2px dashed #c8a84a;
+    border-radius:15px;
+    padding:30px;
+}
+
+.photo-item{
+    background:white;
+    border:1px solid #e8e8e8;
+    border-radius:12px;
+    padding:20px;
+    margin-bottom:20px;
+    transition:.3s;
+}
+
+.photo-item:hover{
+    border-color:#c8a84a;
+    box-shadow:0 5px 15px rgba(0,0,0,.08);
+}
+
+.photo-item h5{
+    margin-bottom:10px;
+    color:#8a6d1d;
+}
+
+.photo-item small{
+    color:#777;
+    display:block;
+    margin-bottom:15px;
+}
+
+.photo-item input[type=file]{
+    width:100%;
+}
+
+.tip{
+    background:#fff6d8;
+    border-left:5px solid #c8a84a;
+    padding:20px;
+    border-radius:10px;
+    margin-bottom:30px;
+}
+
+.submit-btn{
+    background:#c8a84a;
+    color:white;
+    border:none;
+    padding:15px 40px;
+    border-radius:10px;
+    font-size:18px;
+    font-weight:600;
+    transition:.3s;
+}
+
+.submit-btn:hover{
+    background:#ae913c;
+    color:white;
+}
+
+.required{
+    color:red;
+}
+
+</style>
+
+<div class="container py-5">
+
+<div class="submit-wrapper">
+
+<div class="submit-card">
+
+<div class="submit-header">
+
+<h1>Отправить произведение на оценку для участия в аукционе</h1>
+
+<p>
+Заполните информацию о произведении искусства и приложите фотографии.
+Наши специалисты рассмотрят заявку и свяжутся с Вами.
+</p>
+
+</div>
+
+<div class="form-section">
+
+<div class="tip">
+
+<strong>Для максимально точной оценки рекомендуем приложить:</strong>
+
+<ul class="mt-3 mb-0">
+<li>Основную фотографию произведения.</li>
+<li>Фотографию оборотной стороны.</li>
+<li>Крупный снимок подписи автора.(Если имеется)</li>
+<li>Дополнительные фотографии деталей, рамы, бирок или повреждений.(Если имеется)</li>
+</ul>
+
+</div>
+
+<form method="post" enctype="multipart/form-data">
+
+{% csrf_token %}
+
+<h3>Информация о произведении</h3>
+
+{{ form.as_p }}
+
+<br>
+
+<h3>Фотографии</h3>
+
+<div class="photo-box">
+
+<div class="photo-item">
+
+<h5>🖼 Основная фотография <span class="required">*</span></h5>
+
+<small>
+Сделайте качественное фото лицевой стороны произведения полностью.
+</small>
+
+<input type="file"
+       name="painting"
+       class="form-control"
+       required>
+
+</div>
+
+<div class="photo-item">
+
+<h5>Оборотная сторона <span class="required">*</span></h5>
+
+<small>
+Очень желательно приложить фотографию задней стороны картины.
+На ней могут находиться печати, подписи, номера, этикетки выставок,
+инвентарные отметки и другая важная информация.
+</small>
+
+<input type="file"
+       name="back"
+       class="form-control">
+
+</div>
+
+<div class="photo-item">
+
+<h5>Подпись автора</h5>
+
+<small>
+Сделайте максимально крупную и четкую фотографию подписи художника,
+монограммы или клейма.
+</small>
+
+<input type="file"
+       name="signature"
+       class="form-control">
+
+</div>
+
+<div class="photo-item">
+
+<h5>📷 Дополнительные фотографии</h5>
+
+<small>
+При необходимости добавьте фотографии рамы, дефектов, бирок,
+наклеек, клейм, фактуры холста и других деталей.
+Можно выбрать сразу несколько файлов.
+</small>
+
+<input type="file"
+       name="extra"
+       class="form-control"
+       multiple>
+
+</div>
+
+</div>
+
+<div class="text-center mt-5">
+
+<button type="submit" class="submit-btn">
+
+Отправить заявку
+
+</button>
+
+</div>
+
+</form>
+
+</div>
+
+</div>
+
+</div>
+
+</div>
+
+{% endblock %}

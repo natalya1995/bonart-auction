@@ -1,4 +1,3 @@
-<!-- templates/auctions/pay_deposit.html -->
 {% extends 'auctions/base.html' %}
 {% load static %}
 
@@ -12,7 +11,7 @@
         </div>
         <div class="card-body">
             <p><strong>Стоимость лота:</strong> {{ lot.start_price }} KZT</p>
-            <p><strong>Депозит (10%):</strong> {{ deposit_amount }} KZT</p>
+            <p><strong>Депозит (10%):</strong> <span id="depositAmount">{{ deposit_amount }}</span> KZT</p>
 
             {% if messages %}
               {% for message in messages %}
@@ -20,10 +19,83 @@
               {% endfor %}
             {% endif %}
 
-            <form method="post">
-                {% csrf_token %} 
-                <button type="submit" class="btn btn-primary">Оплатить депозит</button>
+            <form id="payDepositForm" method="post" action="{% url 'pay_deposit' lot.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="CardCryptogramPacket" id="CardCryptogramPacket">
+                <button type="button" id="payDepositBtn" class="btn btn-warning">
+                    Оплатить депозит (<span id="btnAmount">{{ deposit_amount }}</span> KZT)
+                </button>
             </form>
+
+            <script src="https://widget.tiptoppay.kz/bundles/widget.js"></script>
+
+            <script>
+document.addEventListener("DOMContentLoaded", function() {
+    if (typeof tiptop === "undefined") {
+        console.error("❌ Ошибка: TipTop Pay не загрузился!");
+        alert("❌ Ошибка: Платёжный модуль не загрузился. Проверьте интернет-соединение.");
+        return;
+    }
+
+    function payDeposit() {
+        var amount = parseFloat("{{ deposit_amount }}");
+        var publicId = "{{ public_id }}";
+        var accountId = "{% if request.user.is_authenticated and request.user.email %}{{ request.user.email }}{% else %}anonymous@example.com{% endif %}";
+        var invoiceId = "deposit_{{ lot.id }}_{{ request.user.id }}";
+
+        // Проверяем корректность параметров
+        if (!publicId || !accountId || !invoiceId || isNaN(amount) || amount <= 0) {
+            console.error("❌ Ошибка: Неверные параметры для платежа!", { publicId, accountId, invoiceId, amount });
+            alert("❌ Ошибка: Платёжная система настроена неправильно. Попробуйте позже.");
+            return;
+        }
+
+        console.log("✅ Запуск платежа с параметрами:", { publicId, accountId, invoiceId, amount });
+
+        var widget = new tiptop.Widget();
+        widget.pay('auth', { 
+            publicId: publicId,
+            description: "Депозит за лот {{ lot.title }}",
+            amount: amount, 
+            currency: "KZT",
+            accountId: accountId,
+            invoiceId: invoiceId,
+            email: accountId
+        }, {
+            onSuccess: function (options) { 
+                console.log("✅ Оплата успешна:", options);
+
+                let paymentId = options.paymentId || options.transactionId || null;
+
+                if (paymentId) { 
+                    document.getElementById("CardCryptogramPacket").value = paymentId;
+                } else {
+                    console.warn("⚠️ Внимание: paymentId отсутствует, но платеж успешен. Отправляем без него.");
+                }
+
+                document.getElementById("payDepositForm").submit();
+            },
+            onFail: function (reason) { 
+                console.warn("❌ Ошибка оплаты:", reason);
+
+                if (reason === "User has cancelled") {
+                    alert("⚠️ Вы отменили оплату. Если это было случайно, попробуйте снова.");
+                } else {
+                    alert("❌ Ошибка оплаты: " + (reason || "Неизвестная ошибка."));
+                }
+            },
+            onComplete: function (paymentResult) { 
+                console.log("ℹ️ Результат платежа:", paymentResult);
+                if (!paymentResult.success) {
+                    alert("⚠️ Оплата не удалась. Проверьте данные карты и попробуйте снова.");
+                }
+            }
+        });
+    }
+
+    document.querySelector("#payDepositBtn").addEventListener("click", payDeposit);
+});
+            </script>
         </div>
     </div>
 </div>

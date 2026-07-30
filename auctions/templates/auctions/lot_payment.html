@@ -1,28 +1,80 @@
 {% extends 'auctions/base.html' %}
-{% block title %}Оплата лота{% endblock %}
+{% load static %}
 
 {% block content %}
-<div class="container mt-4">
-    <div class="card">
-        <div class="card-header bg-warning text-dark">
-            <h5 class="mb-0">Оплата лота "{{ lot.title }}"</h5>
-        </div>
-        <div class="card-body">
-            <p><strong>Итоговая стоимость:</strong> {{ final_price }} KZT</p>
-            <p><strong>Депозит:</strong> {{ deposit_amount }} KZT</p>
-            <p><strong>Остаток к оплате:</strong> {{ remaining_amount }} KZT</p>
+<h1>Оплата лота: {{ lot.title }}</h1>
+<p>Финальная стоимость: {{ final_price }} KZT</p>
+<p>Депозит: {{ deposit_amount }} KZT</p>
+<p>К оплате: {{ remaining_amount }} KZT</p>
 
-            {% if messages %}
-              {% for message in messages %}
-                <div class="alert alert-{{ message.tags }}">{{ message }}</div>
-              {% endfor %}
-            {% endif %}
-
-            <form method="post">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-primary">Оплатить</button>
-            </form>
-        </div>
+{% if remaining_amount <= 0 %}
+    <div class="alert alert-info">
+        ✅ Стоимость лота полностью покрыта депозитом.<br>
+        Оплата не требуется.
     </div>
-</div>
+    <a href="{% url 'auto_pay_from_deposit' lot.id %}" class="btn btn-secondary">Вернуться в профиль</a>
+
+{% else %}
+    <button id="payForLot" class="btn btn-success">Оплатить лот</button>
+
+<script src="https://epay.homebank.kz/payform/payment-api.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    const payButton = document.getElementById("payForLot");
+
+    payButton.addEventListener("click", async function() {
+        // POST-запрос
+        const response = await fetch("{% url 'lot_payment' lot.id %}", {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": getCSRFToken()
+            }
+        });
+
+        const data = await response.json();
+
+        if (data.error) {
+            alert("Ошибка: " + data.error);
+            return;
+        }
+
+        // Сформировать объект для виджета
+        const auth = {
+            access_token: data.token,
+            expires_in: 7200,
+            token_type: "Bearer"
+        };
+
+        const paymentObject = {
+            invoiceId: data.invoice_id,
+            backLink: "https://auction.bonart.kz/payment-success/",
+            failureBackLink: "https://auction.bonart.kz/payment_fail/",
+            postLink: "https://auction.bonart.kz/epay-callback/",
+            failurePostLink: "https://auction.bonart.kz/payment_fail/",
+            language: "RUS",
+            description: "Оплата за лот",
+            accountId: "{{ user.id }}",
+            terminal: "c578ece4-6916-4f5b-9702-a12ae223c473",
+            amount: data.amount,
+            currency: "KZT",
+            auth: auth
+        };
+
+        // Открываем виджет ePay
+        halyk.pay(paymentObject);
+    });
+
+    function getCSRFToken() {
+        let cookieValue = null;
+        document.cookie.split(";").forEach(cookie => {
+            cookie = cookie.trim();
+            if (cookie.startsWith("csrftoken=")) {
+                cookieValue = cookie.substring("csrftoken=".length);
+            }
+        });
+        return cookieValue;
+    }
+});
+</script>
+{% endif %}
 {% endblock %}

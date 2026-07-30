@@ -1,0 +1,12 @@
+{% extends 'auctions/base.html' %}
+{% load static %}
+
+{% block title %}Ошибка оплаты{% endblock %}
+
+{% block content %}
+<div class="container py-5 text-center">
+  <h1 class="text-danger">Оплата не прошла</h1>
+  <p>К сожалению, платеж не был завершён. Попробуйте ещё раз или свяжитесь с поддержкой.</p>
+  <a href="{% url 'profile' %}" class="btn btn-primary mt-3">Вернуться в профиль</a>
+</div>
+{% endblock %}

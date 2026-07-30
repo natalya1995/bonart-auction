@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Django
+db.sqlite3
+
+# Virtual Environment
+venv/
+.env
+
+# VSCode
+.vscode/
+
+# macOS
+.DS_Store
+
+# Logs
+*.log
+logs/
+
+# Media
+media/
+
+# Static collected
+staticfiles/
+
+# Celery
+celerybeat-schedule
+
+# Pytest
+.pytest_cache/
+
+# Mypy
+.mypy_cache/
+
+# IDE
+.idea/
+
+# Gunicorn
+*.sock
+
+# Backup
+*.bak
+*.old
+*.save
+
+# Compiled
+*.so
+static/

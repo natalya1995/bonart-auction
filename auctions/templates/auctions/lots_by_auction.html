@@ -1,39 +1,179 @@
+{# templates/auctions/lots_by_auction.html #}
 {% extends 'auctions/base.html' %}
 {% load static %}
 
-{% block title %}
-    Лоты - {{ auction.title }}
-{% endblock %}
-
 {% block content %}
-<div class="container mt-4">
-    <h1>Лоты для аукциона: {{ auction.title }}</h1>
-    <p><strong>Описание:</strong> {{ auction.description }}</p>
-    <p><strong>Дата окончания:</strong> {{ auction.end_time }}</p>
+<style>
+  .hero-intro{
+    background:rgba(70, 117, 182, 0.14); color:rgba(4, 42, 95, 0.85); border-radius:12px;
+    padding:1rem 1.25rem; box-shadow:0 8px 24px rgba(4, 42, 95, 0.14);
+  }
+  .hero-intro p{ margin:0; opacity:.9 }
+  .live-btn.disabled{ pointer-events:none; opacity:.55 }
+  .auction-finished-badge{
+  position:absolute; top:.5rem; right:.5rem; z-index:2; font-weight:600;
+  }
+</style>
 
-    <h2 class="mt-4">Доступные лоты</h2>
-    <div class="row">
-        {% for lot in lots %}
-            <div class="col-md-4 mb-4">
-                <div class="card">
-                    {% if lot.images.all %}
-                    {% for image in lot.images.all %}
-                        <img src="{{ image.image.url }}" class="img-fluid mb-2" alt="{{ lot.title }}">
-                    {% endfor %}
-                {% else %}
-                    <p>Изображение отсутствует.</p>
-                {% endif %}
-                    <div class="card-body">
-                        <h5 class="card-title">{{ lot.title }}</h5>
-                        <p class="card-text">{{ lot.description|truncatechars:100 }}</p>
-                        <p><strong>Начальная цена:</strong> {{ lot.start_price }} KZT</p>
-                        <a href="{% url 'lot_detail' lot.id %}" class="btn btn-primary">Подробнее</a>
-                    </div>
-                </div>
-            </div>
-        {% empty %}
-            <p>Для этого аукциона пока нет лотов.</p>
-        {% endfor %}
+<div class="container mt-4"
+     id="auctionMeta"
+     data-start-ts="{{ auction.start_time|date:'U' }}"
+     data-live-url="{% url 'live_auction' auction.id %}">
+
+  <h1 class="mb-3">{{ auction.title }}</h1>
+
+  <div class="hero-intro mb-4">
+   <p>«{{ auction.title }}» — тщательно отобранная селекция живописи, графики и декоративно-прикладного искусства Казахстана,Центральной Азии и Западной Европы. До начала LIVE-торгов вы можете оставлять <strong>заочные ставки</strong> на лоты ниже. Приятного просмотра и удачных ставок!</p>
+
+    <div class="mt-3">
+      <a id="liveBtn" class="btn btn-primary btn-lg live-btn disabled"
+         href="{% url 'live_auction' auction.id %}" aria-disabled="true">
+        До старта: 00:00:00
+      </a>
+      <small class="d-block mt-2" style="opacity:.7">Кнопка активируется автоматически за 30 минут до начала.</small>
     </div>
+  </div>
+
+  <h3 class="mb-4">Лоты на аукционе</h3>
+  <div class="row">
+    {% for lot in lots %}
+      <div class="col-md-5 col-lg-6 mb-4">
+        <div class="card h-100 shadow-sm border-0 position-relative"
+             onclick="location.href='{% url 'lot_detail' lot.slug %}'"
+             style="cursor:pointer">
+          {% if lot.lot_type == 'top' %}
+            <div class="top-badge">ТОП</div>
+          {% endif %}
+
+          {% if auction.is_closed %}
+            <span class="badge bg-secondary auction-finished-badge">Завершён</span>
+          {% endif %}
+
+          <div class="row g-2">
+            <div class="col-4">
+              {% if lot.images.all %}
+                <img src="{{ lot.images.first.image.url }}" class="img-fluid" alt="{{ lot.title }}">
+              {% else %}
+                <div class="text-center p-4">Нет изображения</div>
+              {% endif %}
+            </div>
+            <div class="col-8">
+              <div class="card-body">
+                <h5 class="card-title">✥ {{ lot.title }}</h5>
+                <p class="card-text small text-muted">
+                  {{ lot.description|truncatechars:90 }}
+                </p>
+
+                <p class="card-text mb-1">
+                  <strong>Начальная цена:</strong> {{ lot.start_price }} ₸
+                </p>
+
+                <p class="card-text">
+                  <span>Текущая цена:</span>
+                  <strong>
+                    {% if lot.current_price %}
+                      {{ lot.current_price|floatformat:0 }} ₸
+                    {% else %}
+                      —
+                    {% endif %}
+                  </strong>
+                </p>
+
+                <p class="card-text">
+                  <small class="text-muted">
+                    Лот №{{ forloop.counter0|add:lots.start_index }}
+                  </small>
+                </p>
+
+                {% if lot.max_bid %}
+                  <div class="d-flex align-items-center mt-2">
+                    <span class="badge bg-danger text-light py-1 px-2 fs-7">
+                      <i class="bi bi-exclamation-triangle-fill"></i>
+                      Лидирующая ставка: {{ lot.current_price|default:lot.start_price }} ₸
+                    </span>
+                  </div>
+                {% endif %}
+
+                <br/>
+                {% comment %} <div class="badge bg-primary text-wrap" style="width: 6rem;">
+                  <small>Всего ставок: <span id="bid-count">{{ lot.bids.count }}</span></small>
+                </div> {% endcomment %}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    {% empty %}
+      <p class="text-center">Для этого аукциона пока нет лотов.</p>
+    {% endfor %}
+  </div>
+
+  {% if lots.has_other_pages %}
+    <nav aria-label="Навигация по страницам">
+      <ul class="pagination justify-content-center mt-4">
+        {% if lots.has_previous %}
+          <li class="page-item"><a class="page-link" href="?page=1">Первая</a></li>
+          <li class="page-item"><a class="page-link" href="?page={{ lots.previous_page_number }}">← Назад</a></li>
+        {% endif %}
+        <li class="page-item active">
+          <span class="page-link">Страница {{ lots.number }} из {{ lots.paginator.num_pages }}</span>
+        </li>
+        {% if lots.has_next %}
+          <li class="page-item"><a class="page-link" href="?page={{ lots.next_page_number }}">Вперед →</a></li>
+          <li class="page-item"><a class="page-link" href="?page={{ lots.paginator.num_pages }}">Последняя</a></li>
+        {% endif %}
+      </ul>
+    </nav>
+  {% endif %}
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const meta   = document.getElementById('auctionMeta');
+  if (!meta) return;
+
+  const startTs = Number(meta.dataset.startTs || 0);   // UNIX seconds
+  const liveBtn = document.getElementById('liveBtn');
+
+  const pad2 = n => String(n).padStart(2,'0');
+  const fmt  = (left) => {
+    const d = Math.floor(left/86400);
+    const h = Math.floor((left%86400)/3600);
+    const m = Math.floor((left%3600)/60);
+    const s = left%60;
+    if (d > 0) return `${d}д ${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+    return `${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+  };
+
+  function tick(){
+    if (!liveBtn || !startTs) return;
+
+    const now  = Math.floor(Date.now()/1000);
+    const left = startTs - now;
+
+    if (left <= 0) {
+      // Уже началось
+      liveBtn.classList.remove('disabled');
+      liveBtn.removeAttribute('aria-disabled');
+      liveBtn.textContent = 'Перейти в LIVE-аукцион';
+      return;
+    }
+
+    // Кнопка активна, когда осталось <= 30 минут
+    const active = (left <= 1800);
+    if (active) {
+      liveBtn.classList.remove('disabled');
+      liveBtn.removeAttribute('aria-disabled');
+      liveBtn.textContent = `Перейти в LIVE-аукцион (${fmt(left)})`;
+    } else {
+      liveBtn.classList.add('disabled');
+      liveBtn.setAttribute('aria-disabled','true');
+      liveBtn.textContent = `До старта: ${fmt(left)}`;
+    }
+  }
+
+  tick();
+  setInterval(tick, 1000);
+});
+</script>
 {% endblock %}

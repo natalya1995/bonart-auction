@@ -1,0 +1,26 @@
+{% extends 'auctions/base.html' %}
+{% block content %}
+<h1>Закладки</h1>
+<p>У вас {{ count }} {{ count|pluralize:"лот,лота,лотов" }} в закладках.</p>
+<form method="get" class="filters">
+  <input type="text" name="q" value="{{ q }}" placeholder="Поиск" />
+  <select name="view">
+    <option value="future" {% if view=='future' %}selected{% endif %}>Будущие аукционы</option>
+    <option value="past"   {% if view=='past'   %}selected{% endif %}>Завершённые</option>
+  </select>
+  <select name="house">
+    <option value="all">Все дома</option>
+    {% for name, slug in houses %}
+      <option value="{{ slug }}" {% if house==slug %}selected{% endif %}>{{ name }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">Применить</button>
+</form>
+<div class="cards-grid">
+  {% for lot in lots %}
+    {% include 'auctions/lot_card.html' %}
+  {% empty %}
+    <p>Нет лотов в закладках.</p>
+  {% endfor %}
+</div>
+{% endblock %}
