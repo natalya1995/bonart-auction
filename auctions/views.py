@@ -71,6 +71,8 @@ from django.contrib.auth import get_user_model
 from django.shortcuts import render, redirect
 from django.template.loader import render_to_string
 from .utils import send_transactional_email
+from django.core.exceptions import ValidationError
+from .submission_checks import validate_submission
 from .services.planfix import create_planfix_task
 
 logger = logging.getLogger(__name__)
@@ -1846,56 +1848,26 @@ from .services.planfix import create_planfix_task
 
 
 def submit_artwork(request):
-    if request.method == "POST":
-        form = ArtworkSubmissionForm(request.POST)
-
-        if form.is_valid():
-            submission = form.save()
-
-            # Фото произведения
-            if request.FILES.get("painting"):
-                SubmissionImage.objects.create(
-                    submission=submission,
-                    image=request.FILES["painting"],
-                    image_type="painting"
-                )
-
-            # Фото оборота
-            if request.FILES.get("back"):
-                SubmissionImage.objects.create(
-                    submission=submission,
-                    image=request.FILES["back"],
-                    image_type="back"
-                )
-
-            # Фото подписи
-            if request.FILES.get("signature"):
-                SubmissionImage.objects.create(
-                    submission=submission,
-                    image=request.FILES["signature"],
-                    image_type="signature"
-                )
-
-            # Дополнительные фотографии
-            for image in request.FILES.getlist("extra"):
-                SubmissionImage.objects.create(
-                    submission=submission,
-                    image=image,
-                    image_type="extra"
-                )
-
-            # Отправляем заявку в Planfix
+    form = ArtworkSubmissionForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            images = validate_submission(request)
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            with transaction.atomic():
+                submission = form.save()
+                for kind, image in images:
+                    SubmissionImage.objects.create(
+                        submission=submission, image=image, image_type=kind
+                    )
             create_planfix_task(submission)
-
             return redirect("submit_success")
-
-    else:
-        form = ArtworkSubmissionForm()
 
     return render(
         request,
         "auctions/submit_artwork.html",
-        {"form": form},
+        {"form": form, "RECAPTCHA_SITE_KEY": settings.RECAPTCHA_SITE_KEY},
     )
 
 

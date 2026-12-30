@@ -182,6 +182,8 @@
 <br>
 
 <h3>Фотографии</h3>
+<p>Обязательна только основная фотография. JPG или PNG, до 5 МБ каждый файл, до 5 дополнительных снимков.</p>
+{% if form.errors %}<p role="alert">Исправьте ошибки и выберите фотографии заново.</p>{% endif %}
 
 <div class="photo-box">
 
@@ -193,7 +195,7 @@
 Сделайте качественное фото лицевой стороны произведения полностью.
 </small>
 
-<input type="file"
+<input type="file" accept="image/jpeg,image/png"
        name="painting"
        class="form-control"
        required>
@@ -202,7 +204,7 @@
 
 <div class="photo-item">
 
-<h5>Оборотная сторона <span class="required">*</span></h5>
+<h5>Оборотная сторона (по желанию)</h5>
 
 <small>
 Очень желательно приложить фотографию задней стороны картины.
@@ -210,7 +212,7 @@
 инвентарные отметки и другая важная информация.
 </small>
 
-<input type="file"
+<input type="file" accept="image/jpeg,image/png"
        name="back"
        class="form-control">
 
@@ -225,7 +227,7 @@
 монограммы или клейма.
 </small>
 
-<input type="file"
+<input type="file" accept="image/jpeg,image/png"
        name="signature"
        class="form-control">
 
@@ -241,7 +243,7 @@
 Можно выбрать сразу несколько файлов.
 </small>
 
-<input type="file"
+<input type="file" accept="image/jpeg,image/png"
        name="extra"
        class="form-control"
        multiple>
@@ -252,6 +254,8 @@
 
 <div class="text-center mt-5">
 
+<script src="https://www.google.com/recaptcha/api.js" async defer></script>
+<div class="g-recaptcha" data-sitekey="{{ RECAPTCHA_SITE_KEY }}"></div>
 <button type="submit" class="submit-btn">
 
 Отправить заявку
